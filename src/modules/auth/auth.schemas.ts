@@ -41,7 +41,7 @@ export const changePasswordBody = z.object({
 export const oauthStartQuery = z.object({
   redirectUri: z.string().url().max(300),
   accountType: z.enum(ACCOUNT_TYPES).default('client'),
-  next: z.string().max(500).default(''),
+  next: z.string().max(8000).default(''),
 });
 
 export const oauthFinishBody = z.object({

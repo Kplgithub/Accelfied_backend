@@ -52,7 +52,9 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
       },
     },
     async (request, reply) => {
-      await companies.setStatus(request.params.id, request.body.status, request.body.verified);
+      const { status, verified } = request.body;
+      // Approving a listing is the verification step, so it earns the Verified badge unless told otherwise.
+      await companies.setStatus(request.params.id, status, verified ?? (status === 'published' ? true : undefined));
       return reply.code(204).send();
     },
   );
@@ -77,7 +79,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
     },
     async (request, reply) => {
       const { status, verified, note } = request.body;
-      await reviews.moderate(request.params.id, status, { verified, note });
+      await reviews.moderate(request.params.id, status, { verified: verified ?? (status === 'published' ? true : undefined), note });
       return reply.code(204).send();
     },
   );

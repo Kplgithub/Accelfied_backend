@@ -38,6 +38,14 @@ describe('categories', () => {
 });
 
 describe('company listing lifecycle', () => {
+  it('marks a listing Verified when an admin approves it', async () => {
+    const created = await postApplication(app, applicationPayload({ name: 'Approval Default Studio', website: 'https://approval-default.example.com' }));
+    const { id, slug } = created.json<{ id: string; slug: string }>();
+    await app.inject({ method: 'PATCH', url: `/v1/admin/companies/${id}`, headers: admin, payload: { status: 'published' } });
+    const profile = await app.inject({ url: `/v1/companies/${slug}` });
+    expect(profile.json<{ verified: boolean }>().verified).toBe(true);
+  });
+
   it('keeps applications hidden until an admin publishes them', async () => {
     const created = await postApplication(app, applicationPayload({ name: 'Hidden Labs', website: 'https://hidden.example.com' }));
     expect(created.statusCode).toBe(201);
