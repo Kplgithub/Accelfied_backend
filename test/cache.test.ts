@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Services } from '../src/app.js';
-import { ADMIN_KEY, applicationPayload, reviewPayload, setupApp, teardown } from './helpers.js';
+import { ADMIN_KEY, applicationPayload, postApplication, postReview, reviewPayload, setupApp, teardown } from './helpers.js';
 
 /** Runs with Redis to prove cached reads refresh as soon as moderation changes data. */
 let app: FastifyInstance;
@@ -22,7 +22,7 @@ it('refreshes cached lists, facets, stats and profiles after moderation', async 
   expect((await app.inject({ url: '/v1/companies/facets/countries?service=web-development' })).json<{ countries: unknown[] }>().countries).toEqual([]);
   expect((await app.inject({ url: '/v1/stats' })).json()).toEqual({ companies: 0, reviews: 0 });
 
-  const created = await app.inject({ method: 'POST', url: '/v1/companies/applications', payload: applicationPayload() });
+  const created = await postApplication(app, applicationPayload());
   const { id, slug } = created.json<{ id: string; slug: string }>();
   await app.inject({ method: 'PATCH', url: `/v1/admin/companies/${id}`, headers: admin, payload: { status: 'published' } });
 
@@ -33,7 +33,7 @@ it('refreshes cached lists, facets, stats and profiles after moderation', async 
 
   // Warm the profile, then publish a review.
   expect((await app.inject({ url: `/v1/companies/${slug}` })).json<{ rating: { count: number } }>().rating.count).toBe(0);
-  const review = await app.inject({ method: 'POST', url: '/v1/reviews', payload: reviewPayload(slug, { overall: 4 }) });
+  const review = await postReview(app, reviewPayload(slug, { overall: 4 }));
   await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${review.json<{ id: string }>().id}`, headers: admin, payload: { status: 'published' } });
 
   expect((await app.inject({ url: `/v1/companies/${slug}` })).json<{ rating: { count: number; average: number } }>().rating).toMatchObject({ count: 1, average: 4 });

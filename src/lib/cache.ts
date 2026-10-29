@@ -33,6 +33,31 @@ export class Cache {
     return value;
   }
 
+  async get<T>(key: string): Promise<T | null> {
+    if (!this.redis) return null;
+    try {
+      const hit = await this.redis.get(key);
+      return hit === null ? null : (JSON.parse(hit) as T);
+    } catch {
+      return null;
+    }
+  }
+
+  async set(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+    await this.redis?.set(key, JSON.stringify(value), 'EX', ttlSeconds).catch(() => undefined);
+  }
+
+  /** Increments a counter that expires `ttlSeconds` after it was first set. Returns 0 without Redis. */
+  async incr(key: string, ttlSeconds: number): Promise<number> {
+    if (!this.redis) return 0;
+    try {
+      const [[, count]] = (await this.redis.multi().incr(key).expire(key, ttlSeconds, 'NX').exec()) as [[unknown, number]];
+      return count;
+    } catch {
+      return 0;
+    }
+  }
+
   async version(namespace: string): Promise<string> {
     if (!this.redis) return '0';
     try {

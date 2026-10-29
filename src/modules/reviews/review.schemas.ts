@@ -10,7 +10,6 @@ export const createReviewBody = z
     companySlug: z.string().max(100),
     reviewer: z.object({
       name: z.string().trim().min(2).max(120),
-      email: z.string().trim().email().max(200),
       jobTitle: z.string().trim().min(2).max(120),
       companyName: z.string().trim().min(2).max(120),
       industry: z.enum(INDUSTRIES).or(z.literal('')).default(''),

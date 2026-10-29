@@ -9,6 +9,8 @@ const score = { type: Number, required: true, min: 1, max: 5 };
 const reviewSchema = new Schema(
   {
     companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true },
+    /** The signed-in account that wrote the review. */
+    authorUserId: { type: Schema.Types.ObjectId, ref: 'User' },
     reviewer: {
       name: { type: String, required: true },
       email: { type: String, required: true, lowercase: true, trim: true },
@@ -55,6 +57,10 @@ const reviewSchema = new Schema(
 // Profile pages: newest published reviews for one company.
 reviewSchema.index({ companyId: 1, status: 1, publishedAt: -1, _id: -1 });
 reviewSchema.index({ companyId: 1, status: 1, 'ratings.overall': -1, publishedAt: -1 });
+// "My reviews" in the account dashboard.
+reviewSchema.index({ authorUserId: 1, createdAt: -1 });
+// A company's own dashboard lists its reviews in every status.
+reviewSchema.index({ companyId: 1, createdAt: -1 });
 // Moderation queue.
 reviewSchema.index({ status: 1, createdAt: 1 });
 // One review per reviewer email per company.
@@ -66,6 +72,7 @@ reviewSchema.index(
 export interface Review {
   _id: Types.ObjectId;
   companyId: Types.ObjectId;
+  authorUserId?: Types.ObjectId | null;
   reviewer: {
     name: string;
     email: string;

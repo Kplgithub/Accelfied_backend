@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { hashIp } from '../../lib/request.js';
 import { createReviewBody, listReviewsQuery } from './review.schemas.js';
 import type { ReviewService } from './review.service.js';
+import { currentAuth, requireAuth } from '../auth/auth.guard.js';
+import type { AuthService } from '../auth/auth.service.js';
 
-export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; ipSalt: string }> = async (
+export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; auth: AuthService; ipSalt: string }> = async (
   app,
-  { reviews, ipSalt },
+  { reviews, auth, ipSalt },
 ) => {
   app.get(
     '/companies/:slug/reviews',
@@ -19,9 +21,13 @@ export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; ipSal
 
   app.post(
     '/reviews',
-    { schema: { body: createReviewBody }, config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } },
+    {
+      onRequest: requireAuth(auth),
+      schema: { body: createReviewBody },
+      config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
+    },
     async (request, reply) => {
-      const result = await reviews.create(request.body, hashIp(request.ip, ipSalt));
+      const result = await reviews.create(request.body, currentAuth(request).user, hashIp(request.ip, ipSalt));
       return reply.code(201).send(result);
     },
   );

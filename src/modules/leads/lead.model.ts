@@ -8,6 +8,8 @@ const leadSchema = new Schema(
   {
     /** Set when the request is addressed to one company from its profile. */
     companyId: { type: Schema.Types.ObjectId, ref: 'Company' },
+    /** The signed-in account that sent the request. */
+    clientUserId: { type: Schema.Types.ObjectId, ref: 'User' },
     serviceSlug: { type: String, required: true },
     serviceName: { type: String, required: true },
     budget: { type: String, enum: PROJECT_BUDGETS, required: true },
@@ -29,6 +31,7 @@ const leadSchema = new Schema(
 leadSchema.index({ status: 1, createdAt: -1 });
 leadSchema.index({ companyId: 1, createdAt: -1 });
 leadSchema.index({ 'contact.email': 1, createdAt: -1 });
+leadSchema.index({ clientUserId: 1, createdAt: -1 });
 
 export type Lead = InferSchemaType<typeof leadSchema> & { _id: Types.ObjectId; createdAt: Date };
 export const LeadModel = model('Lead', leadSchema);

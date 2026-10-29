@@ -1,11 +1,13 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import type { AuthService } from '../auth/auth.service.js';
+import { currentAuth, requireAuth } from '../auth/auth.guard.js';
 import type { CompanyService } from './company.service.js';
 import { companyApplicationBody, listCompaniesQuery } from './company.schemas.js';
 
 const PUBLIC_CACHE = 'public, max-age=30, stale-while-revalidate=300';
 
-export const companyRoutes: FastifyPluginAsyncZod<{ companies: CompanyService }> = async (app, { companies }) => {
+export const companyRoutes: FastifyPluginAsyncZod<{ companies: CompanyService; auth: AuthService }> = async (app, { companies, auth }) => {
   app.get('/companies', { schema: { querystring: listCompaniesQuery } }, async (request, reply) => {
     reply.header('cache-control', PUBLIC_CACHE);
     return companies.list(request.query);
@@ -41,9 +43,13 @@ export const companyRoutes: FastifyPluginAsyncZod<{ companies: CompanyService }>
 
   app.post(
     '/companies/applications',
-    { schema: { body: companyApplicationBody }, config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } },
+    {
+      onRequest: requireAuth(auth),
+      schema: { body: companyApplicationBody },
+      config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
+    },
     async (request, reply) => {
-      const result = await companies.apply(request.body);
+      const result = await companies.apply(request.body, currentAuth(request).user);
       return reply.code(201).send(result);
     },
   );

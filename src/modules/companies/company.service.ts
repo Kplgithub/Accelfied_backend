@@ -8,11 +8,13 @@ import type { CategoryService } from '../categories/category.service.js';
 import { BUDGET_UPPER_BOUND } from '../shared/constants.js';
 import { SUMMARY_PROJECTION, toProfile, toSummary, type CompanyProfileDto, type CompanySummaryDto } from './company.dto.js';
 import { buildSearchKeys, CompanyModel, searchKeyFor, type Company, type CompanyStatus } from './company.model.js';
-import type { CompanyApplicationBody, ListCompaniesQuery } from './company.schemas.js';
+import type { CompanyApplicationBody, ListCompaniesQuery, PortfolioItemBody, UpdateOwnCompanyBody } from './company.schemas.js';
+import type { UserDto } from '../auth/auth.dto.js';
 
 const LIST_TTL_SECONDS = 60;
 const PROFILE_TTL_SECONDS = 300;
 const FACET_TTL_SECONDS = 600;
+const MAX_PORTFOLIO_ITEMS = 24;
 
 /** Prior used by the Bayesian ranking: a company with few reviews is pulled toward the mean. */
 const RANK_PRIOR_WEIGHT = 5;
@@ -112,7 +114,10 @@ export class CompanyService {
     });
   }
 
-  async apply(body: CompanyApplicationBody): Promise<{ id: string; slug: string; status: CompanyStatus }> {
+  async apply(body: CompanyApplicationBody, owner: UserDto): Promise<{ id: string; slug: string; status: CompanyStatus }> {
+    if (await CompanyModel.exists({ ownerId: owner.id, status: { $ne: 'rejected' } })) {
+      throw conflict('Your account already manages a company listing');
+    }
     const services = await Promise.all(
       body.services.map(async (service) => {
         const name = await this.categories.nameOf(service.slug);
@@ -144,10 +149,74 @@ export class CompanyService {
       services: services.sort((a, b) => b.percent - a.percent),
       industries: body.industries,
       contact: { email: body.contactEmail, phone: body.contactPhone },
-      applicant: body.applicant,
+      ownerId: owner.id,
+      applicant: { name: `${owner.firstName} ${owner.lastName}`, email: owner.email, jobTitle: body.applicant.jobTitle },
       status: 'pending',
     });
     return { id: company._id.toString(), slug: company.slug, status: company.status };
+  }
+
+  /** The newest listing an account manages, in any status. */
+  async getOwned(ownerId: string): Promise<OwnedCompanyDto | null> {
+    const company = await CompanyModel.findOne({ ownerId }).sort({ createdAt: -1 }).lean<Company>();
+    return company ? toOwned(company) : null;
+  }
+
+  async getOwnedId(ownerId: string): Promise<Types.ObjectId | null> {
+    const company = await CompanyModel.findOne({ ownerId, status: { $ne: 'rejected' } }, { _id: 1 })
+      .sort({ createdAt: -1 })
+      .lean<{ _id: Types.ObjectId }>();
+    return company?._id ?? null;
+  }
+
+  async ownerOf(companyId: Types.ObjectId): Promise<string | null> {
+    const company = await CompanyModel.findById(companyId, { ownerId: 1 }).lean<{ ownerId?: Types.ObjectId }>();
+    return company?.ownerId?.toString() ?? null;
+  }
+
+  async updateOwned(ownerId: string, body: UpdateOwnCompanyBody): Promise<OwnedCompanyDto> {
+    const company = await CompanyModel.findOneAndUpdate(
+      { ownerId, status: { $ne: 'rejected' } },
+      {
+        $set: {
+          tagline: body.tagline,
+          description: body.description,
+          logoUrl: body.logoUrl,
+          'contact.email': body.contactEmail,
+          'contact.phone': body.contactPhone,
+          clients: body.clients,
+        },
+      },
+      { sort: { createdAt: -1 }, returnDocument: 'after' },
+    ).lean<Company>();
+    if (!company) throw notFound('You do not have a company listing yet');
+    await this.invalidate(company.slug);
+    return toOwned(company);
+  }
+
+  async addPortfolioItem(ownerId: string, item: PortfolioItemBody): Promise<OwnedCompanyDto> {
+    if (item.serviceSlug && !(await this.categories.exists(item.serviceSlug))) {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'Unknown service');
+    }
+    const company = await CompanyModel.findOneAndUpdate(
+      { ownerId, status: { $ne: 'rejected' }, [`portfolio.${MAX_PORTFOLIO_ITEMS - 1}`]: { $exists: false } },
+      { $push: { portfolio: item } },
+      { sort: { createdAt: -1 }, returnDocument: 'after' },
+    ).lean<Company>();
+    if (!company) throw new HttpError(400, 'VALIDATION_ERROR', `You can add up to ${MAX_PORTFOLIO_ITEMS} portfolio items`);
+    await this.invalidate(company.slug);
+    return toOwned(company);
+  }
+
+  async removePortfolioItem(ownerId: string, itemId: string): Promise<OwnedCompanyDto> {
+    const company = await CompanyModel.findOneAndUpdate(
+      { ownerId, status: { $ne: 'rejected' } },
+      { $pull: { portfolio: { _id: itemId } } },
+      { sort: { createdAt: -1 }, returnDocument: 'after' },
+    ).lean<Company>();
+    if (!company) throw notFound('You do not have a company listing yet');
+    await this.invalidate(company.slug);
+    return toOwned(company);
   }
 
   async listByStatus(status: CompanyStatus, page: number, limit: number): Promise<Page<Company>> {
@@ -257,6 +326,21 @@ function buildFilter(query: ListCompaniesQuery): QueryFilter<Company> {
   if (query.verified !== undefined) filter.verified = query.verified;
   if (query.q) filter.$text = { $search: query.q };
   return filter;
+}
+
+export interface OwnedCompanyDto extends CompanyProfileDto {
+  status: CompanyStatus;
+  contact: { email: string; phone: string };
+  createdAt: string;
+}
+
+function toOwned(company: Company): OwnedCompanyDto {
+  return {
+    ...toProfile(company),
+    status: company.status,
+    contact: { email: company.contact?.email ?? '', phone: company.contact?.phone ?? '' },
+    createdAt: (company as Company & { createdAt: Date }).createdAt.toISOString(),
+  };
 }
 
 function hashKey(value: unknown): string {

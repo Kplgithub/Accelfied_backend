@@ -2,6 +2,7 @@ import { buildApp, createServices } from './app.js';
 import { loadEnv } from './config/env.js';
 import { connectMongo, disconnectMongo } from './db/mongo.js';
 import { Cache } from './lib/cache.js';
+import { LogMailer } from './lib/mailer.js';
 import { WebsiteNotifier } from './lib/website.js';
 
 const env = loadEnv();
@@ -12,8 +13,12 @@ let logError: (message: string, error: unknown) => void = () => undefined;
 const website = new WebsiteNotifier(env.WEBSITE_REVALIDATE_URL, env.WEBSITE_REVALIDATE_SECRET, (message, error) =>
   logError(message, error),
 );
-const app = await buildApp(env, createServices(cache, website));
+// Until an email provider is chosen, emails are written to the log.
+let logMail: (message: { to: string; subject: string; text: string }) => void = () => undefined;
+const mailer = new LogMailer((message) => logMail(message));
+const app = await buildApp(env, createServices(cache, { website, mailer, websiteUrl: env.WEBSITE_URL }));
 logError = (message, error) => app.log.warn({ err: error }, message);
+logMail = (message) => app.log.info({ mail: message }, 'Email (log driver)');
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'Shutting down');

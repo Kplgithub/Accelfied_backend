@@ -28,9 +28,29 @@ npm run dev                   # http://localhost:4000
 | GET | `/v1/companies/:slug` | Public company profile |
 | GET | `/v1/companies/:slug/reviews` | Published reviews: `rating`, `service`, `sort`, `page`, `limit` |
 | GET | `/v1/stats` | Count of published companies and reviews |
-| POST | `/v1/companies/applications` | A company asks to be listed (starts as `pending`) |
-| POST | `/v1/reviews` | A client reviews a company (starts as `pending`) |
-| POST | `/v1/leads` | A client asks for a quote |
+| POST | `/v1/companies/applications` | Signed in. A company asks to be listed (starts as `pending`) |
+| POST | `/v1/reviews` | Signed in. A client reviews a company (starts as `pending`) |
+| POST | `/v1/leads` | Signed in. A client asks for a quote |
+
+### Accounts
+
+Signed-in requests send `Authorization: Bearer <token>`. The token comes from register or login; only its SHA-256 hash is stored.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| POST | `/v1/auth/register` | `firstName`, `lastName`, `email`, `password`, `accountType` (`client` hires, `provider` gets listed) |
+| POST | `/v1/auth/login` | `email`, `password`, `remember` (30 day session instead of 1 day) |
+| POST | `/v1/auth/logout` | Ends the current session |
+| GET, PATCH | `/v1/auth/me` | The signed-in account; PATCH changes the name |
+| POST | `/v1/auth/change-password` | Ends every other session |
+| POST | `/v1/auth/forgot-password` | Emails a reset link valid for one hour. Always returns 204 |
+| POST | `/v1/auth/reset-password` | `token`, `password`. Ends every session |
+| GET, PATCH | `/v1/me/company` | The listing this account manages |
+| POST, DELETE | `/v1/me/company/portfolio[/:id]` | Portfolio items on that listing |
+| GET | `/v1/me/company/reviews`, `/v1/me/company/leads` | Reviews and quote requests the listing received |
+| GET | `/v1/me/reviews`, `/v1/me/leads` | Reviews and quote requests this account sent |
+
+Passwords are hashed with scrypt. After 10 failed logins an email is paused for 15 minutes. Emails go to the log until an email provider is chosen (`src/lib/mailer.ts`).
 
 Admin moderation (header `x-admin-key`): `GET /v1/admin/companies|reviews|leads?status=` and `PATCH /v1/admin/companies/:id`, `PATCH /v1/admin/reviews/:id`.
 

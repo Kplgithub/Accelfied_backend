@@ -76,6 +76,8 @@ const companySchema = new Schema(
       email: { type: String, required: true, lowercase: true, trim: true },
       phone: { type: String, default: '' },
     },
+    /** The account that created and manages this listing. */
+    ownerId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
     applicant: {
       name: { type: String, required: true },
       email: { type: String, required: true, lowercase: true, trim: true },
