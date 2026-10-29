@@ -16,7 +16,19 @@ const website = new WebsiteNotifier(env.WEBSITE_REVALIDATE_URL, env.WEBSITE_REVA
 // Until an email provider is chosen, emails are written to the log.
 let logMail: (message: { to: string; subject: string; text: string }) => void = () => undefined;
 const mailer = new LogMailer((message) => logMail(message));
-const app = await buildApp(env, createServices(cache, { website, mailer, websiteUrl: env.WEBSITE_URL }));
+const app = await buildApp(env, createServices(cache, {
+    website,
+    mailer,
+    websiteUrl: env.WEBSITE_URL,
+    oauthClients: {
+      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
+        : {}),
+      ...(env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET
+        ? { linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET } }
+        : {}),
+    },
+  }));
 logError = (message, error) => app.log.warn({ err: error }, message);
 logMail = (message) => app.log.info({ mail: message }, 'Email (log driver)');
 

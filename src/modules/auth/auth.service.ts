@@ -66,8 +66,8 @@ export class AuthService {
       throw new HttpError(429, 'TOO_MANY_REQUESTS', 'Too many attempts. Please wait 15 minutes or reset your password.');
     }
     const user = await UserModel.findOne({ email: body.email }).lean<User>();
-    const valid = await verifyPassword(body.password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !valid) {
+    const valid = await verifyPassword(body.password, user?.passwordHash || DUMMY_HASH);
+    if (!user || !user.passwordHash || !valid) {
       await this.cache.incr(failureKey, LOGIN_FAILURE_WINDOW_SECONDS);
       throw unauthorized('Email or password is incorrect');
     }
@@ -144,6 +144,46 @@ export class AuthService {
     if (!user) throw unauthorized();
     await this.cache.del(sessionKey(tokenHash));
     return toUserDto(user);
+  }
+
+  /**
+   * Signs in with an identity a provider has confirmed. Links to an existing
+   * account with the same verified email, or creates a new one.
+   */
+  async signInWithIdentity(
+    identity: { provider: string; subject: string; email: string; firstName: string; lastName: string },
+    accountType: 'client' | 'provider',
+    meta: SessionMeta,
+  ): Promise<IssuedSession & { created: boolean }> {
+    const email = identity.email.trim().toLowerCase();
+    const link = { provider: identity.provider, subject: identity.subject };
+    let user =
+      (await UserModel.findOne({ 'identities.provider': link.provider, 'identities.subject': link.subject }).lean<User>()) ??
+      (await UserModel.findOneAndUpdate({ email }, { $addToSet: { identities: link } }, { returnDocument: 'after' }).lean<User>());
+    let created = false;
+    if (!user) {
+      try {
+        user = (
+          await UserModel.create({
+            email,
+            firstName: identity.firstName || email.split('@')[0],
+            lastName: identity.lastName || '-',
+            accountType,
+            identities: [link],
+          })
+        ).toObject<User>();
+        created = true;
+      } catch (error) {
+        // Two first sign-ins racing for the same email: the other one won, so link to it.
+        if (!isDuplicateKey(error)) throw error;
+        user = await UserModel.findOneAndUpdate({ email }, { $addToSet: { identities: link } }, { returnDocument: 'after' }).lean<User>();
+        if (!user) throw error;
+      }
+    }
+    if (user.status !== 'active') throw new HttpError(403, 'FORBIDDEN', 'This account has been suspended');
+    await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+    // Social sign-in keeps people signed in, like most sites do.
+    return { ...(await this.issueSession(user, true, meta)), created };
   }
 
   private async issueSession(user: User, remember: boolean, meta: SessionMeta): Promise<IssuedSession> {

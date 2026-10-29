@@ -26,6 +26,11 @@ const envSchema = z.object({
   TRUST_PROXY: booleanString,
   /** Public website address, used in links inside emails. */
   WEBSITE_URL: z.string().url().default('http://localhost:3000'),
+  /** Optional. Google and LinkedIn sign-in; each turns on when both its values are set. */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  LINKEDIN_CLIENT_ID: z.string().optional(),
+  LINKEDIN_CLIENT_SECRET: z.string().optional(),
   /** Optional. The website's /api/revalidate endpoint and its shared secret. */
   WEBSITE_REVALIDATE_URL: z.string().url().optional(),
   WEBSITE_REVALIDATE_SECRET: z.string().min(16).optional(),

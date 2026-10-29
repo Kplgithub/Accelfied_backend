@@ -12,6 +12,9 @@ import { WebsiteNotifier } from './lib/website.js';
 import { accountRoutes } from './modules/account/account.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { OAuthService, type OAuthClient, type OAuthProvider } from './modules/auth/oauth.service.js';
+import { claimRoutes } from './modules/claims/claim.routes.js';
+import { ClaimService } from './modules/claims/claim.service.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
 import { CategoryService } from './modules/categories/category.service.js';
@@ -25,6 +28,8 @@ import { ReviewService } from './modules/reviews/review.service.js';
 export interface Services {
   cache: Cache;
   auth: AuthService;
+  oauth: OAuthService;
+  claims: ClaimService;
   categories: CategoryService;
   companies: CompanyService;
   reviews: ReviewService;
@@ -35,6 +40,9 @@ export interface ServiceOptions {
   website?: WebsiteNotifier;
   mailer?: Mailer;
   websiteUrl?: string;
+  oauthClients?: Partial<Record<OAuthProvider, OAuthClient>>;
+  /** Lets tests stand in for Google and LinkedIn. */
+  oauthFetch?: typeof fetch;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
@@ -44,7 +52,9 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const companies = new CompanyService(cache, categories, website);
   const reviews = new ReviewService(cache, companies, categories);
   const leads = new LeadService(companies, categories);
-  return { cache, auth, categories, companies, reviews, leads };
+  const oauth = new OAuthService(options.oauthClients ?? {}, options.oauthFetch);
+  const claims = new ClaimService(companies);
+  return { cache, auth, oauth, claims, categories, companies, reviews, leads };
 }
 
 export interface BuildOptions {
@@ -111,7 +121,13 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
   await app.register(
     async (v1) => {
       await v1.register(categoryRoutes, { categories: services.categories });
-      await v1.register(authRoutes, { auth: services.auth, ipSalt: env.IP_HASH_SALT });
+      await v1.register(authRoutes, {
+        auth: services.auth,
+        oauth: services.oauth,
+        ipSalt: env.IP_HASH_SALT,
+        allowedOrigins: [...new Set([...env.CORS_ORIGINS, new URL(env.WEBSITE_URL).origin])],
+      });
+      await v1.register(claimRoutes, { claims: services.claims, auth: services.auth });
       await v1.register(accountRoutes, {
         auth: services.auth,
         companies: services.companies,
@@ -127,6 +143,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         companies: services.companies,
         reviews: services.reviews,
         leads: services.leads,
+        claims: services.claims,
       });
     },
     { prefix: '/v1' },

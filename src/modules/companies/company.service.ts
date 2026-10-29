@@ -219,6 +219,12 @@ export class CompanyService {
     return toOwned(company);
   }
 
+  /** Hands a listing to a new owner after our team approved their claim. */
+  async transferOwnership(companyId: Types.ObjectId, ownerId: Types.ObjectId): Promise<void> {
+    const company = await CompanyModel.findOneAndUpdate({ _id: companyId }, { $set: { ownerId } }, { projection: { slug: 1 } }).lean<{ slug: string }>();
+    if (company) await this.invalidate(company.slug);
+  }
+
   async listByStatus(status: CompanyStatus, page: number, limit: number): Promise<Page<Company>> {
     const filter = { status };
     const [rows, total] = await Promise.all([

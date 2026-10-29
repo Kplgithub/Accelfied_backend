@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import mongoose from 'mongoose';
-import { buildApp, createServices, type Services } from '../src/app.js';
+import { buildApp, createServices, type ServiceOptions, type Services } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { Cache } from '../src/lib/cache.js';
 import type { Mailer } from '../src/lib/mailer.js';
@@ -12,7 +12,13 @@ export const ADMIN_KEY = 'test-admin-key-0123456789abcdef0123';
  * database; it is dropped before each test file.
  */
 export async function setupApp(
-  options: { rateLimit?: boolean; redisUrl?: string; mailer?: Mailer } = {},
+  options: {
+    rateLimit?: boolean;
+    redisUrl?: string;
+    mailer?: Mailer;
+    oauthClients?: ServiceOptions['oauthClients'];
+    oauthFetch?: typeof fetch;
+  } = {},
 ): Promise<{ app: FastifyInstance; services: Services }> {
   const uri = process.env.MONGO_URI_TEST ?? 'mongodb://127.0.0.1:27017/accelfied_test?directConnection=true';
   const env = loadEnv({
@@ -27,7 +33,12 @@ export async function setupApp(
   await Promise.all(Object.values(mongoose.models).map((model) => model.syncIndexes()));
   const cache = Cache.create(options.redisUrl);
   await cache.client?.flushdb();
-  const services = createServices(cache, { mailer: options.mailer, websiteUrl: 'https://accelfied.test' });
+  const services = createServices(cache, {
+    mailer: options.mailer,
+    websiteUrl: 'https://accelfied.test',
+    oauthClients: options.oauthClients,
+    oauthFetch: options.oauthFetch,
+  });
   await services.categories.seed();
   resetUsers();
   const app = await buildApp(env, services, { rateLimit: options.rateLimit ?? false });
