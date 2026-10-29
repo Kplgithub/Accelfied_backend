@@ -12,7 +12,7 @@ export class Cache {
 
   static create(url: string | undefined): Cache {
     if (!url) return new Cache(null);
-    const redis = new Redis(url, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: false });
+    const redis = new Redis(url, { maxRetriesPerRequest: 2, connectTimeout: 5_000 });
     return new Cache(redis);
   }
 

@@ -10,7 +10,9 @@ export const ADMIN_KEY = 'test-admin-key-0123456789abcdef0123';
  * Tests run against a real MongoDB. Point MONGO_URI_TEST at a disposable
  * database; it is dropped before each test file.
  */
-export async function setupApp(options: { rateLimit?: boolean } = {}): Promise<{ app: FastifyInstance; services: Services }> {
+export async function setupApp(
+  options: { rateLimit?: boolean; redisUrl?: string } = {},
+): Promise<{ app: FastifyInstance; services: Services }> {
   const uri = process.env.MONGO_URI_TEST ?? 'mongodb://127.0.0.1:27017/accelfied_test?directConnection=true';
   const env = loadEnv({
     NODE_ENV: 'test',
@@ -22,14 +24,17 @@ export async function setupApp(options: { rateLimit?: boolean } = {}): Promise<{
   await mongoose.connect(uri);
   await mongoose.connection.dropDatabase();
   await Promise.all(Object.values(mongoose.models).map((model) => model.syncIndexes()));
-  const services = createServices(Cache.create(undefined));
+  const cache = Cache.create(options.redisUrl);
+  await cache.client?.flushdb();
+  const services = createServices(cache);
   await services.categories.seed();
   const app = await buildApp(env, services, { rateLimit: options.rateLimit ?? false });
   return { app, services };
 }
 
-export async function teardown(app: FastifyInstance): Promise<void> {
+export async function teardown(app: FastifyInstance, services?: Services): Promise<void> {
   await app.close();
+  await services?.cache.close();
   await mongoose.disconnect();
 }
 

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { QueryFilter, SortOrder, Types } from 'mongoose';
 import type { Cache } from '../../lib/cache.js';
+import type { WebsiteNotifier } from '../../lib/website.js';
 import { conflict, HttpError, notFound } from '../../lib/errors.js';
 import { escapeRegex, slugify, toPage, type Page } from '../../lib/request.js';
 import type { CategoryService } from '../categories/category.service.js';
@@ -34,6 +35,7 @@ export class CompanyService {
   constructor(
     private readonly cache: Cache,
     private readonly categories: CategoryService,
+    private readonly website: WebsiteNotifier,
   ) {}
 
   async list(query: ListCompaniesQuery): Promise<Page<CompanySummaryDto>> {
@@ -83,7 +85,8 @@ export class CompanyService {
   }
 
   async countryFacets(service?: string): Promise<CountryFacet[]> {
-    return this.cache.wrap(`companies:facets:countries:${service ?? 'all'}`, FACET_TTL_SECONDS, async () => {
+    const version = await this.cache.version('companies');
+    return this.cache.wrap(`companies:facets:countries:${version}:${service ?? 'all'}`, FACET_TTL_SECONDS, async () => {
       const match: QueryFilter<Company> = { status: 'published' };
       if (service) match.searchKeys = searchKeyFor(service);
       return CompanyModel.aggregate<CountryFacet>([
@@ -208,6 +211,7 @@ export class CompanyService {
   }
 
   private async invalidate(slug: string): Promise<void> {
+    this.website.revalidate(['companies', 'reviews', `company:${slug}`]);
     await Promise.all([
       this.cache.del(`companies:profile:${slug}`, 'companies:stats'),
       this.cache.bump('companies'),

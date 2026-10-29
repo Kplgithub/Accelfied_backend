@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import type { Env } from './config/env.js';
 import { Cache } from './lib/cache.js';
 import { HttpError } from './lib/errors.js';
+import { WebsiteNotifier } from './lib/website.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
 import { CategoryService } from './modules/categories/category.service.js';
@@ -25,9 +26,9 @@ export interface Services {
   leads: LeadService;
 }
 
-export function createServices(cache: Cache): Services {
+export function createServices(cache: Cache, website: WebsiteNotifier = new WebsiteNotifier(undefined, undefined)): Services {
   const categories = new CategoryService(cache);
-  const companies = new CompanyService(cache, categories);
+  const companies = new CompanyService(cache, categories, website);
   const reviews = new ReviewService(cache, companies, categories);
   const leads = new LeadService(companies, categories);
   return { cache, categories, companies, reviews, leads };
@@ -59,6 +60,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       global: true,
       max: 300,
       timeWindow: '1 minute',
+      // A Redis outage must not take the API down with it.
+      skipOnError: true,
       ...(services.cache.client ? { redis: services.cache.client, nameSpace: 'rl:' } : {}),
     });
   }
