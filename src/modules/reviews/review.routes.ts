@@ -19,6 +19,15 @@ export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; auth:
     },
   );
 
+  app.get(
+    '/reviews/recent',
+    { schema: { querystring: z.object({ limit: z.coerce.number().int().min(1).max(12).default(6) }) } },
+    async (request, reply) => {
+      reply.header('cache-control', 'public, max-age=60, stale-while-revalidate=300');
+      return { items: await reviews.recent(request.query.limit) };
+    },
+  );
+
   app.post(
     '/reviews',
     {

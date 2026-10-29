@@ -95,6 +95,11 @@ describe('reviews and ratings', () => {
     profile = (await app.inject({ url: `/v1/companies/${slug}` })).json();
     expect(profile.rating).toMatchObject({ average: 4.5, count: 2, distribution: { 4: 1, 5: 1 } });
 
+    const recent = (await app.inject({ url: '/v1/reviews/recent?limit=5' })).json<{ items: Array<{ company: { slug: string }; reviewer: Record<string, unknown> }> }>();
+    expect(recent.items.length).toBeGreaterThanOrEqual(2);
+    expect(recent.items[0]?.company.slug).toBe(slug);
+    expect(recent.items[0]?.reviewer).not.toHaveProperty('email');
+
     const reviews = await app.inject({ url: `/v1/companies/${slug}/reviews?sort=highest` });
     const page = reviews.json<{ total: number; items: Array<{ ratings: { overall: number }; reviewer: Record<string, unknown> }> }>();
     expect(page.total).toBe(2);

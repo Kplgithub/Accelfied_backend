@@ -28,6 +28,7 @@ npm run dev                   # http://localhost:4000
 | GET | `/v1/companies/:slug` | Public company profile |
 | GET | `/v1/companies/:slug/reviews` | Published reviews: `rating`, `service`, `sort`, `page`, `limit` |
 | GET | `/v1/stats` | Count of published companies and reviews |
+| GET | `/v1/reviews/recent` | Latest published reviews across companies, `limit` up to 12 |
 | POST | `/v1/companies/applications` | Signed in. A company asks to be listed (starts as `pending`) |
 | POST | `/v1/reviews` | Signed in. A client reviews a company (starts as `pending`) |
 | POST | `/v1/leads` | Signed in. A client asks for a quote |
