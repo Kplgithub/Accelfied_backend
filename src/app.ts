@@ -1,0 +1,112 @@
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import mongoose from 'mongoose';
+import type { Env } from './config/env.js';
+import { Cache } from './lib/cache.js';
+import { HttpError } from './lib/errors.js';
+import { adminRoutes } from './modules/admin/admin.routes.js';
+import { categoryRoutes } from './modules/categories/category.routes.js';
+import { CategoryService } from './modules/categories/category.service.js';
+import { companyRoutes } from './modules/companies/company.routes.js';
+import { CompanyService } from './modules/companies/company.service.js';
+import { leadRoutes } from './modules/leads/lead.routes.js';
+import { LeadService } from './modules/leads/lead.service.js';
+import { reviewRoutes } from './modules/reviews/review.routes.js';
+import { ReviewService } from './modules/reviews/review.service.js';
+
+export interface Services {
+  cache: Cache;
+  categories: CategoryService;
+  companies: CompanyService;
+  reviews: ReviewService;
+  leads: LeadService;
+}
+
+export function createServices(cache: Cache): Services {
+  const categories = new CategoryService(cache);
+  const companies = new CompanyService(cache, categories);
+  const reviews = new ReviewService(cache, companies, categories);
+  const leads = new LeadService(companies, categories);
+  return { cache, categories, companies, reviews, leads };
+}
+
+export interface BuildOptions {
+  /** Disable only in tests that send many requests from one address. */
+  rateLimit?: boolean;
+}
+
+export async function buildApp(env: Env, services: Services, options: BuildOptions = {}): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger:
+      env.NODE_ENV === 'development'
+        ? { level: env.LOG_LEVEL, transport: { target: 'pino-pretty' } }
+        : { level: env.LOG_LEVEL, redact: ['req.headers["x-admin-key"]', 'req.headers.authorization'] },
+    trustProxy: env.TRUST_PROXY,
+    bodyLimit: 256 * 1024,
+    requestTimeout: 15_000,
+  });
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(cors, { origin: env.CORS_ORIGINS, methods: ['GET', 'POST', 'PATCH'] });
+  if (options.rateLimit !== false) {
+    await app.register(rateLimit, {
+      global: true,
+      max: 300,
+      timeWindow: '1 minute',
+      ...(services.cache.client ? { redis: services.cache.client, nameSpace: 'rl:' } : {}),
+    });
+  }
+
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    if (hasZodFastifySchemaValidationErrors(error)) {
+      return reply.code(400).send({
+        error: 'VALIDATION_ERROR',
+        message: 'Some fields need attention',
+        issues: error.validation.map((issue) => ({
+          path: issue.instancePath.replace(/^\//, '').replace(/\//g, '.'),
+          message: issue.message,
+        })),
+      });
+    }
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+    }
+    if (error.statusCode && error.statusCode < 500) {
+      return reply.code(error.statusCode).send({ error: error.code ?? 'BAD_REQUEST', message: error.message });
+    }
+    request.log.error({ err: error }, 'Unhandled error');
+    return reply.code(500).send({ error: 'INTERNAL', message: 'Something went wrong' });
+  });
+
+  app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'NOT_FOUND', message: 'Route not found' }));
+
+  app.get('/health', { config: { rateLimit: false } }, async (_request, reply) => {
+    const mongoReady = mongoose.connection.readyState === 1;
+    return reply.code(mongoReady ? 200 : 503).send({ status: mongoReady ? 'ok' : 'degraded', mongo: mongoReady });
+  });
+
+  await app.register(
+    async (v1) => {
+      await v1.register(categoryRoutes, { categories: services.categories });
+      await v1.register(companyRoutes, { companies: services.companies });
+      await v1.register(reviewRoutes, { reviews: services.reviews, ipSalt: env.IP_HASH_SALT });
+      await v1.register(leadRoutes, { leads: services.leads, ipSalt: env.IP_HASH_SALT });
+      await v1.register(adminRoutes, {
+        prefix: '/admin',
+        apiKey: env.ADMIN_API_KEY,
+        companies: services.companies,
+        reviews: services.reviews,
+        leads: services.leads,
+      });
+    },
+    { prefix: '/v1' },
+  );
+
+  return app;
+}

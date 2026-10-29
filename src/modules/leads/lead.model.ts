@@ -1,0 +1,34 @@
+import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
+import { PROJECT_BUDGETS, TIMELINES } from '../shared/constants.js';
+
+export const LEAD_STATUSES = ['new', 'contacted', 'closed', 'spam'] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
+const leadSchema = new Schema(
+  {
+    /** Set when the request is addressed to one company from its profile. */
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company' },
+    serviceSlug: { type: String, required: true },
+    serviceName: { type: String, required: true },
+    budget: { type: String, enum: PROJECT_BUDGETS, required: true },
+    timeline: { type: String, enum: TIMELINES, required: true },
+    description: { type: String, required: true },
+    preferredLocation: { type: String, default: '' },
+    contact: {
+      name: { type: String, required: true },
+      email: { type: String, required: true, lowercase: true, trim: true },
+      phone: { type: String, default: '' },
+      companyName: { type: String, default: '' },
+    },
+    status: { type: String, enum: LEAD_STATUSES, default: 'new' },
+    ipHash: { type: String, default: '' },
+  },
+  { timestamps: true },
+);
+
+leadSchema.index({ status: 1, createdAt: -1 });
+leadSchema.index({ companyId: 1, createdAt: -1 });
+leadSchema.index({ 'contact.email': 1, createdAt: -1 });
+
+export type Lead = InferSchemaType<typeof leadSchema> & { _id: Types.ObjectId; createdAt: Date };
+export const LeadModel = model('Lead', leadSchema);

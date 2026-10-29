@@ -1,0 +1,267 @@
+import { createHash } from 'node:crypto';
+import type { QueryFilter, SortOrder, Types } from 'mongoose';
+import type { Cache } from '../../lib/cache.js';
+import { conflict, HttpError, notFound } from '../../lib/errors.js';
+import { escapeRegex, slugify, toPage, type Page } from '../../lib/request.js';
+import type { CategoryService } from '../categories/category.service.js';
+import { BUDGET_UPPER_BOUND } from '../shared/constants.js';
+import { SUMMARY_PROJECTION, toProfile, toSummary, type CompanyProfileDto, type CompanySummaryDto } from './company.dto.js';
+import { buildSearchKeys, CompanyModel, searchKeyFor, type Company, type CompanyStatus } from './company.model.js';
+import type { CompanyApplicationBody, ListCompaniesQuery } from './company.schemas.js';
+
+const LIST_TTL_SECONDS = 60;
+const PROFILE_TTL_SECONDS = 300;
+const FACET_TTL_SECONDS = 600;
+
+/** Prior used by the Bayesian ranking: a company with few reviews is pulled toward the mean. */
+const RANK_PRIOR_WEIGHT = 5;
+const RANK_PRIOR_MEAN = 4;
+
+const SORTS: Record<Exclude<ListCompaniesQuery['sort'], never>, Record<string, SortOrder>> = {
+  recommended: { rankScore: -1, _id: -1 },
+  rating: { 'rating.average': -1, 'rating.count': -1, _id: -1 },
+  reviews: { 'rating.count': -1, _id: -1 },
+  newest: { publishedAt: -1, _id: -1 },
+};
+
+export interface CountryFacet {
+  countryCode: string;
+  country: string;
+  count: number;
+}
+
+export class CompanyService {
+  constructor(
+    private readonly cache: Cache,
+    private readonly categories: CategoryService,
+  ) {}
+
+  async list(query: ListCompaniesQuery): Promise<Page<CompanySummaryDto>> {
+    const version = await this.cache.version('companies');
+    const key = `companies:list:${version}:${hashKey(query)}`;
+    return this.cache.wrap(key, LIST_TTL_SECONDS, async () => {
+      const filter = buildFilter(query);
+      const skip = (query.page - 1) * query.limit;
+      const projection: Record<string, unknown> = { ...SUMMARY_PROJECTION };
+      let sort: Record<string, SortOrder | { $meta: 'textScore' }> = SORTS[query.sort];
+      if (query.q && query.sort === 'recommended') {
+        projection.score = { $meta: 'textScore' };
+        sort = { score: { $meta: 'textScore' }, rankScore: -1, _id: -1 };
+      }
+      const [rows, total] = await Promise.all([
+        CompanyModel.find(filter, projection).sort(sort).skip(skip).limit(query.limit).lean<Company[]>(),
+        CompanyModel.countDocuments(filter),
+      ]);
+      return toPage(rows.map(toSummary), total, query.page, query.limit);
+    });
+  }
+
+  async getPublished(slug: string): Promise<CompanyProfileDto> {
+    const profile = await this.cache.wrap(`companies:profile:${slug}`, PROFILE_TTL_SECONDS, async () => {
+      const company = await CompanyModel.findOne(
+        { slug, status: 'published' },
+        { contact: 0, applicant: 0 },
+      ).lean<Company>();
+      return company ? toProfile(company) : null;
+    });
+    if (!profile) throw notFound('Company not found');
+    return profile;
+  }
+
+  async getIdBySlug(slug: string): Promise<Types.ObjectId> {
+    const company = await CompanyModel.findOne({ slug, status: 'published' }, { _id: 1 }).lean<{ _id: Types.ObjectId }>();
+    if (!company) throw notFound('Company not found');
+    return company._id;
+  }
+
+  async publishedSlugs(): Promise<Array<{ slug: string; updatedAt: string }>> {
+    const rows = await CompanyModel.find({ status: 'published' }, { _id: 0, slug: 1, updatedAt: 1 })
+      .sort({ publishedAt: -1 })
+      .limit(50_000)
+      .lean<Array<{ slug: string; updatedAt: Date }>>();
+    return rows.map((row) => ({ slug: row.slug, updatedAt: row.updatedAt.toISOString() }));
+  }
+
+  async countryFacets(service?: string): Promise<CountryFacet[]> {
+    return this.cache.wrap(`companies:facets:countries:${service ?? 'all'}`, FACET_TTL_SECONDS, async () => {
+      const match: QueryFilter<Company> = { status: 'published' };
+      if (service) match.searchKeys = searchKeyFor(service);
+      return CompanyModel.aggregate<CountryFacet>([
+        { $match: match },
+        { $unwind: '$locations' },
+        { $group: { _id: { companyId: '$_id', code: '$locations.countryCode' }, country: { $first: '$locations.country' } } },
+        { $group: { _id: '$_id.code', country: { $first: '$country' }, count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+        { $limit: 100 },
+        { $project: { _id: 0, countryCode: '$_id', country: 1, count: 1 } },
+      ]);
+    });
+  }
+
+  async stats(): Promise<{ companies: number; reviews: number }> {
+    return this.cache.wrap('companies:stats', FACET_TTL_SECONDS, async () => {
+      const [row] = await CompanyModel.aggregate<{ companies: number; reviews: number }>([
+        { $match: { status: 'published' } },
+        { $group: { _id: null, companies: { $sum: 1 }, reviews: { $sum: '$rating.count' } } },
+        { $project: { _id: 0, companies: 1, reviews: 1 } },
+      ]);
+      return row ?? { companies: 0, reviews: 0 };
+    });
+  }
+
+  async apply(body: CompanyApplicationBody): Promise<{ id: string; slug: string; status: CompanyStatus }> {
+    const services = await Promise.all(
+      body.services.map(async (service) => {
+        const name = await this.categories.nameOf(service.slug);
+        if (!name) throw new HttpError(400, 'VALIDATION_ERROR', `Unknown service: ${service.slug}`);
+        return { slug: service.slug, name, percent: service.percent };
+      }),
+    );
+
+    const website = normaliseWebsite(body.website);
+    const duplicate = await CompanyModel.exists({ website, status: { $ne: 'rejected' } });
+    if (duplicate) throw conflict('A company with this website is already listed or under review');
+
+    const slug = await this.uniqueSlug(body.name);
+    const locations = [body.headquarters, ...body.otherLocations];
+    const company = await CompanyModel.create({
+      slug,
+      name: body.name,
+      tagline: body.tagline,
+      description: body.description,
+      website,
+      logoUrl: body.logoUrl,
+      foundedYear: body.foundedYear,
+      teamSize: body.teamSize,
+      hourlyRate: body.hourlyRate,
+      minProjectSize: body.minProjectSize,
+      headquarters: body.headquarters,
+      locations,
+      searchKeys: buildSearchKeys(services, locations),
+      services: services.sort((a, b) => b.percent - a.percent),
+      industries: body.industries,
+      contact: { email: body.contactEmail, phone: body.contactPhone },
+      applicant: body.applicant,
+      status: 'pending',
+    });
+    return { id: company._id.toString(), slug: company.slug, status: company.status };
+  }
+
+  async listByStatus(status: CompanyStatus, page: number, limit: number): Promise<Page<Company>> {
+    const filter = { status };
+    const [rows, total] = await Promise.all([
+      CompanyModel.find(filter)
+        .sort({ createdAt: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean<Company[]>(),
+      CompanyModel.countDocuments(filter),
+    ]);
+    return toPage(rows, total, page, limit);
+  }
+
+  async setStatus(id: string, status: CompanyStatus, verified?: boolean): Promise<void> {
+    const update: Partial<Company> = { status };
+    if (verified !== undefined) update.verified = verified;
+    const company = await CompanyModel.findById(id, { slug: 1, publishedAt: 1 }).lean<Company>();
+    if (!company) throw notFound('Company not found');
+    if (status === 'published' && !company.publishedAt) update.publishedAt = new Date();
+    await CompanyModel.updateOne({ _id: id }, { $set: update });
+    await this.invalidate(company.slug);
+  }
+
+  /**
+   * Rebuild a company's rating from its published reviews. Called whenever a
+   * review is published, rejected or removed, so the shown numbers always match
+   * the reviews on the page.
+   */
+  async recomputeRating(companyId: Types.ObjectId, reviews: ReviewRatingSource): Promise<void> {
+    const stats = await reviews.aggregateForCompany(companyId);
+    const count = stats?.count ?? 0;
+    const average = stats?.average ?? 0;
+    const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    for (const bucket of stats?.buckets ?? []) {
+      if (bucket.star >= 1 && bucket.star <= 5) distribution[bucket.star as 1 | 2 | 3 | 4 | 5] = bucket.count;
+    }
+    const rankScore =
+      count === 0 ? 0 : (count * average + RANK_PRIOR_WEIGHT * RANK_PRIOR_MEAN) / (count + RANK_PRIOR_WEIGHT);
+
+    const company = await CompanyModel.findOneAndUpdate(
+      { _id: companyId },
+      {
+        $set: {
+          rating: {
+            average,
+            count,
+            quality: stats?.quality ?? 0,
+            schedule: stats?.schedule ?? 0,
+            cost: stats?.cost ?? 0,
+            willingToRefer: stats?.willingToRefer ?? 0,
+            distribution,
+          },
+          rankScore,
+        },
+      },
+      { projection: { slug: 1 }, returnDocument: 'after' },
+    ).lean<{ slug: string }>();
+    if (company) await this.invalidate(company.slug);
+  }
+
+  private async invalidate(slug: string): Promise<void> {
+    await Promise.all([
+      this.cache.del(`companies:profile:${slug}`, 'companies:stats'),
+      this.cache.bump('companies'),
+    ]);
+  }
+
+  private async uniqueSlug(name: string): Promise<string> {
+    const base = slugify(name) || 'company';
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const candidate = attempt === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 7)}`;
+      if (!(await CompanyModel.exists({ slug: candidate }))) return candidate;
+    }
+    throw conflict('Could not create a unique profile address, please try again');
+  }
+}
+
+export interface ReviewRatingSource {
+  aggregateForCompany(companyId: Types.ObjectId): Promise<{
+    count: number;
+    average: number;
+    quality: number;
+    schedule: number;
+    cost: number;
+    willingToRefer: number;
+    buckets: Array<{ star: number; count: number }>;
+  } | null>;
+}
+
+function buildFilter(query: ListCompaniesQuery): QueryFilter<Company> {
+  const filter: QueryFilter<Company> = { status: 'published' };
+  const searchKey = searchKeyFor(query.service, query.country);
+  if (searchKey) filter.searchKeys = searchKey;
+  if (query.city) {
+    const location: Record<string, unknown> = { city: new RegExp(`^${escapeRegex(query.city)}$`, 'i') };
+    if (query.country) location.countryCode = query.country;
+    filter.locations = { $elemMatch: location };
+  }
+  if (query.budget) filter.minProjectSize = { $lte: BUDGET_UPPER_BOUND[query.budget] };
+  if (query.hourlyRate?.length) filter.hourlyRate = { $in: query.hourlyRate };
+  if (query.teamSize?.length) filter.teamSize = { $in: query.teamSize };
+  if (query.industry) filter.industries = query.industry;
+  if (query.minRating !== undefined) filter['rating.average'] = { $gte: query.minRating };
+  if (query.verified !== undefined) filter.verified = query.verified;
+  if (query.q) filter.$text = { $search: query.q };
+  return filter;
+}
+
+function hashKey(value: unknown): string {
+  return createHash('sha1').update(JSON.stringify(value)).digest('hex');
+}
+
+function normaliseWebsite(input: string): string {
+  const url = new URL(input);
+  url.hash = '';
+  url.search = '';
+  return `${url.protocol}//${url.host.toLowerCase()}${url.pathname.replace(/\/+$/, '')}`;
+}

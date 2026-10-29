@@ -1,0 +1,97 @@
+import type { Company } from './company.model.js';
+
+/** Public shape of a company. Contact and applicant details are never exposed. */
+export interface CompanySummaryDto {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  logoUrl: string;
+  website: string;
+  verified: boolean;
+  teamSize: string;
+  hourlyRate: string;
+  minProjectSize: number;
+  headquarters: Company['headquarters'];
+  locationCount: number;
+  services: Array<{ slug: string; name: string; percent: number }>;
+  rating: { average: number; count: number };
+}
+
+export interface CompanyProfileDto extends Omit<CompanySummaryDto, 'rating'> {
+  description: string;
+  foundedYear: number | null;
+  locations: Company['locations'];
+  industries: string[];
+  clients: string[];
+  portfolio: Array<{ id: string; title: string; description: string; imageUrl: string; url: string; serviceSlug: string }>;
+  rating: Company['rating'];
+  publishedAt: string | null;
+}
+
+export const SUMMARY_PROJECTION = {
+  slug: 1,
+  name: 1,
+  tagline: 1,
+  logoUrl: 1,
+  website: 1,
+  verified: 1,
+  teamSize: 1,
+  hourlyRate: 1,
+  minProjectSize: 1,
+  headquarters: 1,
+  locations: 1,
+  services: 1,
+  'rating.average': 1,
+  'rating.count': 1,
+} as const;
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+export function toSummary(company: Company): CompanySummaryDto {
+  return {
+    id: company._id.toString(),
+    slug: company.slug,
+    name: company.name,
+    tagline: company.tagline,
+    logoUrl: company.logoUrl,
+    website: company.website,
+    verified: company.verified,
+    teamSize: company.teamSize,
+    hourlyRate: company.hourlyRate,
+    minProjectSize: company.minProjectSize,
+    headquarters: company.headquarters,
+    locationCount: company.locations.length,
+    services: company.services.map(({ slug, name, percent }) => ({ slug, name, percent })),
+    rating: { average: round1(company.rating?.average ?? 0), count: company.rating?.count ?? 0 },
+  };
+}
+
+export function toProfile(company: Company): CompanyProfileDto {
+  const rating = company.rating;
+  return {
+    ...toSummary(company),
+    description: company.description,
+    foundedYear: company.foundedYear ?? null,
+    locations: company.locations,
+    industries: company.industries,
+    clients: company.clients,
+    portfolio: company.portfolio.map((item) => ({
+      id: item._id.toString(),
+      title: item.title,
+      description: item.description,
+      imageUrl: item.imageUrl,
+      url: item.url,
+      serviceSlug: item.serviceSlug,
+    })),
+    rating: {
+      ...rating,
+      average: round1(rating.average),
+      quality: round1(rating.quality),
+      schedule: round1(rating.schedule),
+      cost: round1(rating.cost),
+      willingToRefer: round1(rating.willingToRefer),
+    },
+    publishedAt: company.publishedAt?.toISOString() ?? null,
+  };
+}

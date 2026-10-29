@@ -1,0 +1,219 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ADMIN_KEY, applicationPayload, reviewPayload, setupApp, teardown } from './helpers.js';
+
+let app: FastifyInstance;
+const admin = { 'x-admin-key': ADMIN_KEY };
+
+beforeAll(async () => {
+  ({ app } = await setupApp());
+});
+
+afterAll(async () => {
+  await teardown(app);
+});
+
+async function publishedCompany(overrides: Record<string, unknown> = {}) {
+  const created = await app.inject({ method: 'POST', url: '/v1/companies/applications', payload: applicationPayload(overrides) });
+  expect(created.statusCode).toBe(201);
+  const { id, slug } = created.json<{ id: string; slug: string }>();
+  const published = await app.inject({ method: 'PATCH', url: `/v1/admin/companies/${id}`, headers: admin, payload: { status: 'published', verified: true } });
+  expect(published.statusCode).toBe(204);
+  return { id, slug };
+}
+
+describe('categories', () => {
+  it('lists services grouped in taxonomy order', async () => {
+    const res = await app.inject({ url: '/v1/categories' });
+    expect(res.statusCode).toBe(200);
+    const { groups } = res.json<{ groups: Array<{ slug: string; services: unknown[] }> }>();
+    expect(groups.map((g) => g.slug)).toEqual(['development', 'design-production', 'marketing', 'advertising', 'business-services', 'it-services']);
+    expect(groups[0]?.services.length).toBeGreaterThan(5);
+  });
+
+  it('returns 404 for an unknown service', async () => {
+    const res = await app.inject({ url: '/v1/categories/not-a-service' });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('company listing lifecycle', () => {
+  it('keeps applications hidden until an admin publishes them', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/companies/applications',
+      payload: applicationPayload({ name: 'Hidden Labs', website: 'https://hidden.example.com' }),
+    });
+    expect(created.statusCode).toBe(201);
+    const { slug, status } = created.json<{ slug: string; status: string }>();
+    expect(status).toBe('pending');
+    expect((await app.inject({ url: `/v1/companies/${slug}` })).statusCode).toBe(404);
+    const list = await app.inject({ url: '/v1/companies?q=Hidden' });
+    expect(list.json<{ total: number }>().total).toBe(0);
+  });
+
+  it('rejects a second application for the same website', async () => {
+    await app.inject({ method: 'POST', url: '/v1/companies/applications', payload: applicationPayload({ website: 'https://dupe.example.com' }) });
+    const again = await app.inject({
+      method: 'POST',
+      url: '/v1/companies/applications',
+      payload: applicationPayload({ name: 'Other Name', website: 'https://DUPE.example.com/' }),
+    });
+    expect(again.statusCode).toBe(409);
+  });
+
+  it('validates that service focus adds up to 100%', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/companies/applications',
+      payload: applicationPayload({ website: 'https://sum.example.com', services: [{ slug: 'web-development', percent: 50 }] }),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json<{ issues: Array<{ path: string }> }>().issues[0]?.path).toBe('services');
+  });
+
+  it('drops submissions that fill the honeypot', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/companies/applications',
+      payload: applicationPayload({ website: 'https://bot.example.com', companyFax: 'spam' }),
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('never exposes contact or applicant details publicly', async () => {
+    const { slug } = await publishedCompany({ name: 'Private Fields Co', website: 'https://private.example.com' });
+    const res = await app.inject({ url: `/v1/companies/${slug}` });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<Record<string, unknown>>();
+    expect(body).not.toHaveProperty('contact');
+    expect(body).not.toHaveProperty('applicant');
+    expect(body.rating).toMatchObject({ average: 0, count: 0 });
+  });
+});
+
+describe('reviews and ratings', () => {
+  it('only counts published reviews in the rating', async () => {
+    const { id: companyId, slug } = await publishedCompany({ name: 'Rated Works', website: 'https://rated.example.com' });
+
+    const first = await app.inject({ method: 'POST', url: '/v1/reviews', payload: reviewPayload(slug, { overall: 5 }) });
+    expect(first.statusCode).toBe(201);
+    const second = await app.inject({
+      method: 'POST',
+      url: '/v1/reviews',
+      payload: reviewPayload(slug, { overall: 4, email: 'meera@fabrikam.example.com' }),
+    });
+    expect(second.statusCode).toBe(201);
+
+    // Pending reviews do not change anything public.
+    let profile = (await app.inject({ url: `/v1/companies/${slug}` })).json<{ rating: { count: number } }>();
+    expect(profile.rating.count).toBe(0);
+
+    await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${first.json<{ id: string }>().id}`, headers: admin, payload: { status: 'published', verified: true } });
+    await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${second.json<{ id: string }>().id}`, headers: admin, payload: { status: 'published' } });
+
+    profile = (await app.inject({ url: `/v1/companies/${slug}` })).json();
+    expect(profile.rating).toMatchObject({ average: 4.5, count: 2, distribution: { 4: 1, 5: 1 } });
+
+    const reviews = await app.inject({ url: `/v1/companies/${slug}/reviews?sort=highest` });
+    const page = reviews.json<{ total: number; items: Array<{ ratings: { overall: number }; reviewer: Record<string, unknown> }> }>();
+    expect(page.total).toBe(2);
+    expect(page.items[0]?.ratings.overall).toBe(5);
+    expect(page.items[0]?.reviewer).not.toHaveProperty('email');
+
+    // Rejecting a review removes it from the rating again.
+    await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${second.json<{ id: string }>().id}`, headers: admin, payload: { status: 'rejected' } });
+    profile = (await app.inject({ url: `/v1/companies/${slug}` })).json();
+    expect(profile.rating).toMatchObject({ average: 5, count: 1 });
+    expect(companyId).toBeTruthy();
+  });
+
+  it('allows one review per reviewer per company', async () => {
+    const { slug } = await publishedCompany({ name: 'Once Only', website: 'https://once.example.com' });
+    expect((await app.inject({ method: 'POST', url: '/v1/reviews', payload: reviewPayload(slug) })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: '/v1/reviews', payload: reviewPayload(slug) })).statusCode).toBe(409);
+  });
+
+  it('hides the reviewer name when they ask to stay anonymous', async () => {
+    const { slug } = await publishedCompany({ name: 'Quiet Co', website: 'https://quiet.example.com' });
+    const payload = reviewPayload(slug);
+    payload.reviewer.anonymous = true;
+    const created = await app.inject({ method: 'POST', url: '/v1/reviews', payload });
+    await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${created.json<{ id: string }>().id}`, headers: admin, payload: { status: 'published' } });
+    const page = (await app.inject({ url: `/v1/companies/${slug}/reviews` })).json<{ items: Array<{ reviewer: { name: string | null; companyName: string | null } }> }>();
+    expect(page.items[0]?.reviewer).toMatchObject({ name: null, companyName: null });
+  });
+});
+
+describe('directory filters', () => {
+  it('filters by service, country, budget and sorts by rating', async () => {
+    await publishedCompany({
+      name: 'Delhi Design House',
+      website: 'https://ddh.example.com',
+      headquarters: { city: 'New Delhi', country: 'India', countryCode: 'IN' },
+      otherLocations: [],
+      services: [{ slug: 'ux-ui-design', percent: 100 }],
+      minProjectSize: 5000,
+    });
+    await publishedCompany({
+      name: 'Berlin Pixel',
+      website: 'https://berlinpixel.example.com',
+      headquarters: { city: 'Berlin', country: 'Germany', countryCode: 'DE' },
+      otherLocations: [],
+      services: [{ slug: 'ux-ui-design', percent: 100 }],
+      minProjectSize: 250000,
+    });
+
+    const all = (await app.inject({ url: '/v1/companies?service=ux-ui-design' })).json<{ total: number }>();
+    expect(all.total).toBe(2);
+
+    const india = (await app.inject({ url: '/v1/companies?service=ux-ui-design&country=in' })).json<{ items: Array<{ name: string }> }>();
+    expect(india.items.map((c) => c.name)).toEqual(['Delhi Design House']);
+
+    const small = (await app.inject({ url: '/v1/companies?service=ux-ui-design&budget=10000-49999' })).json<{ items: Array<{ name: string }> }>();
+    expect(small.items.map((c) => c.name)).toEqual(['Delhi Design House']);
+
+    const city = (await app.inject({ url: '/v1/companies?service=ux-ui-design&city=berlin' })).json<{ items: Array<{ name: string }> }>();
+    expect(city.items.map((c) => c.name)).toEqual(['Berlin Pixel']);
+
+    const facets = (await app.inject({ url: '/v1/companies/facets/countries?service=ux-ui-design' })).json<{ countries: Array<{ countryCode: string; count: number }> }>();
+    expect(facets.countries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ countryCode: 'IN', count: 1 }),
+        expect.objectContaining({ countryCode: 'DE', count: 1 }),
+      ]),
+    );
+  });
+
+  it('caps page size', async () => {
+    expect((await app.inject({ url: '/v1/companies?limit=500' })).statusCode).toBe(400);
+  });
+});
+
+describe('quote requests', () => {
+  it('accepts a quote request for a published company', async () => {
+    const { slug } = await publishedCompany({ name: 'Quote Me', website: 'https://quote.example.com' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/leads',
+      payload: {
+        companySlug: slug,
+        serviceSlug: 'web-development',
+        budget: '10000-49999',
+        timeline: '1-3-months',
+        description: 'We need a marketing site with a blog and a lead form for our new product line.',
+        contact: { name: 'Priya Shah', email: 'priya@litware.example.com', companyName: 'Litware' },
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const leads = await app.inject({ url: '/v1/admin/leads', headers: admin });
+    expect(leads.json<{ total: number }>().total).toBe(1);
+  });
+});
+
+describe('admin auth', () => {
+  it('rejects requests without the admin key', async () => {
+    expect((await app.inject({ url: '/v1/admin/reviews' })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/v1/admin/reviews', headers: { 'x-admin-key': 'wrong' } })).statusCode).toBe(401);
+  });
+});
