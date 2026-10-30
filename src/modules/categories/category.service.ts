@@ -1,5 +1,6 @@
 import type { Cache } from '../../lib/cache.js';
-import { notFound } from '../../lib/errors.js';
+import { conflict, isDuplicateKey, notFound } from '../../lib/errors.js';
+import type { WebsiteNotifier } from '../../lib/website.js';
 import { CategoryModel } from './category.model.js';
 import { TAXONOMY } from './taxonomy.js';
 
@@ -21,8 +22,49 @@ export interface CategoryGroupDto {
 const PROJECTION = { _id: 0, slug: 1, name: 1, group: 1, groupSlug: 1, description: 1, popular: 1 } as const;
 const TTL_SECONDS = 600;
 
+export interface CategoryInput {
+  name: string;
+  group: string;
+  groupSlug: string;
+  description: string;
+  popular: boolean;
+  order: number;
+  active: boolean;
+}
+
 export class CategoryService {
-  constructor(private readonly cache: Cache) {}
+  constructor(
+    private readonly cache: Cache,
+    private readonly website?: WebsiteNotifier,
+  ) {}
+
+  /** Every service, hidden ones included, for the admin panel. */
+  adminList() {
+    return CategoryModel.find({}, { _id: 0, slug: 1, name: 1, group: 1, groupSlug: 1, description: 1, popular: 1, order: 1, active: 1 })
+      .sort({ groupSlug: 1, order: 1 })
+      .lean();
+  }
+
+  async create(slug: string, input: CategoryInput): Promise<void> {
+    try {
+      await CategoryModel.create({ slug, ...input });
+    } catch (error) {
+      if (isDuplicateKey(error)) throw conflict('A service with this address already exists.');
+      throw error;
+    }
+    await this.changed(slug);
+  }
+
+  async update(slug: string, input: Partial<CategoryInput>): Promise<void> {
+    const result = await CategoryModel.updateOne({ slug }, { $set: input });
+    if (!result.matchedCount) throw notFound('Service not found');
+    await this.changed(slug);
+  }
+
+  private async changed(slug: string): Promise<void> {
+    await this.cache.del('categories:grouped', `categories:${slug}`);
+    this.website?.revalidate(['services']);
+  }
 
   async listGrouped(): Promise<CategoryGroupDto[]> {
     return this.cache.wrap('categories:grouped', TTL_SECONDS, async () => {

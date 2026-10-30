@@ -10,13 +10,33 @@ import { MEMBER_STATUSES, PERMISSIONS, ROLE_NAMES } from '../team/team.model.js'
 import type { TeamService } from '../team/team.service.js';
 import { EXPORT_TYPES, type AdminConsoleService } from './admin-console.service.js';
 import { objectId, paging } from './admin.routes.js';
+import type { BillingService } from '../billing/billing.service.js';
+import type { CategoryService } from '../categories/category.service.js';
+import { REPORT_STATUSES } from '../reviews/review-report.model.js';
+import type { ReviewReportService } from '../reviews/review-report.service.js';
+import { siteSettingsBody, type SiteService } from '../site/site.service.js';
 
 interface ConsoleDeps {
   console: AdminConsoleService;
   team: TeamService;
   blog: BlogService;
   auth: AuthService;
+  reports: ReviewReportService;
+  site: SiteService;
+  categories: CategoryService;
+  billing: BillingService;
 }
+
+const slug = z.string().trim().toLowerCase().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and dashes');
+const categoryBody = z.object({
+  name: z.string().trim().min(2).max(80),
+  group: z.string().trim().min(2).max(60),
+  groupSlug: slug,
+  description: z.string().trim().max(300).default(''),
+  popular: z.boolean().default(false),
+  order: z.number().int().min(0).max(999).default(0),
+  active: z.boolean().default(true),
+});
 
 const actorOf = (headers: Record<string, unknown>) => String(headers['x-admin-actor'] ?? '').slice(0, 200).toLowerCase();
 const memberBody = z.object({
@@ -31,7 +51,43 @@ const isoDate = z
   .optional();
 
 /** Team, people, companies, blog, charts and reports for the admin panel. */
-export const adminConsoleRoutes: FastifyPluginAsyncZod<ConsoleDeps> = async (app, { console: admin, team, blog, auth }) => {
+export const adminConsoleRoutes: FastifyPluginAsyncZod<ConsoleDeps> = async (app, { console: admin, team, blog, auth, reports, site, categories, billing }) => {
+  // ---- Review reports ----
+  app.get('/review-reports', { schema: { querystring: z.object({ status: z.enum(REPORT_STATUSES).default('open'), ...paging }) } }, async (request) =>
+    reports.list(request.query.status, request.query.page, request.query.limit),
+  );
+  app.patch(
+    '/review-reports/:id',
+    { schema: { params: z.object({ id: objectId }), body: z.object({ status: z.enum(['upheld', 'dismissed']), note: z.string().trim().max(1000).default('') }) } },
+    async (request, reply) => {
+      await reports.decide(request.params.id, request.body.status, request.body.note);
+      return reply.code(204).send();
+    },
+  );
+
+  // ---- Services, featured companies and settings ----
+  app.get('/categories', async () => ({ items: await categories.adminList() }));
+  app.post('/categories', { schema: { body: categoryBody.extend({ slug }) } }, async (request, reply) => {
+    const { slug: id, ...input } = request.body;
+    await categories.create(id, input);
+    return reply.code(201).send({ slug: id });
+  });
+  app.patch('/categories/:slug', { schema: { params: z.object({ slug }), body: categoryBody.partial() } }, async (request, reply) => {
+    await categories.update(request.params.slug, request.body);
+    return reply.code(204).send();
+  });
+  app.get('/featured', async () => ({ items: await site.featuredForAdmin() }));
+  app.put('/featured', { schema: { body: z.object({ slugs: z.array(z.string().max(120)).max(12) }) } }, async (request, reply) => {
+    await site.setFeatured(request.body.slugs);
+    return reply.code(204).send();
+  });
+  app.get('/settings/site', async () => site.settings());
+  app.put('/settings/site', { schema: { body: siteSettingsBody } }, async (request, reply) => {
+    await site.saveSettings(request.body);
+    return reply.code(204).send();
+  });
+  app.get('/settings/billing', async () => billing.settingsForAdmin());
+
   // ---- Team ----
   app.get('/team', async () => ({ items: await team.list() }));
   app.get('/team/lookup', { schema: { querystring: z.object({ email: z.string().email().max(200) }) } }, async (request) => ({

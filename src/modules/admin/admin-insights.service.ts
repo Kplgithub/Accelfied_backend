@@ -6,9 +6,10 @@ import { ClaimModel } from '../claims/claim.model.js';
 import { CompanyModel } from '../companies/company.model.js';
 import { LeadModel } from '../leads/lead.model.js';
 import { ReviewModel } from '../reviews/review.model.js';
+import { ReviewReportModel } from '../reviews/review-report.model.js';
 
 export interface AdminOverview {
-  queues: { companies: number; reviews: number; claims: number; verifications: number; leads: number };
+  queues: { companies: number; reviews: number; claims: number; verifications: number; leads: number; reports: number };
   totals: { publishedCompanies: number; verifiedCompanies: number; publishedReviews: number; users: number; payingCompanies: number };
   revenue: { monthTotal: number; monthTaxable: number; monthInvoices: number; allTimeTotal: number };
 }
@@ -25,13 +26,14 @@ function startOfIstMonth(now = new Date()): Date {
 export class AdminInsightsService {
   async overview(): Promise<AdminOverview> {
     const monthStart = startOfIstMonth();
-    const [companies, reviews, claims, verifications, leads, publishedCompanies, verifiedCompanies, publishedReviews, users, payingCompanies, month, allTime] =
+    const [companies, reviews, claims, verifications, leads, reports, publishedCompanies, verifiedCompanies, publishedReviews, users, payingCompanies, month, allTime] =
       await Promise.all([
         CompanyModel.countDocuments({ status: 'pending' }),
         ReviewModel.countDocuments({ status: 'pending' }),
         ClaimModel.countDocuments({ status: 'pending' }),
         VerificationModel.countDocuments({ status: 'pending' }),
         LeadModel.countDocuments({ status: 'new' }),
+        ReviewReportModel.countDocuments({ status: 'open' }),
         CompanyModel.countDocuments({ status: 'published' }),
         CompanyModel.countDocuments({ status: 'published', verified: true }),
         ReviewModel.countDocuments({ status: 'published' }),
@@ -44,7 +46,7 @@ export class AdminInsightsService {
         InvoiceModel.aggregate<{ total: number }>([{ $group: { _id: null, total: { $sum: '$total' } } }]),
       ]);
     return {
-      queues: { companies, reviews, claims, verifications, leads },
+      queues: { companies, reviews, claims, verifications, leads, reports },
       totals: { publishedCompanies, verifiedCompanies, publishedReviews, users, payingCompanies },
       revenue: {
         monthTotal: month[0]?.total ?? 0,

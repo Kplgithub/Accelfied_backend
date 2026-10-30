@@ -142,3 +142,61 @@ describe('Admin console', () => {
     expect((await app.inject({ url: `/v1/blog/${postSlug}` })).statusCode).toBe(404);
   });
 });
+
+describe('Site settings, featured companies, services and review reports', () => {
+  it('saves site settings and features only live companies', async () => {
+    expect((await app.inject({ url: '/v1/site' })).json().announcement.active).toBe(false);
+    const saved = await app.inject({
+      method: 'PUT',
+      url: '/v1/admin/settings/site',
+      headers: admin,
+      payload: { announcement: { active: true, text: 'Get Verified this month', linkLabel: 'See plan', href: '/get-verified' }, contact: { email: 'hello@accelfied.example.com' } },
+    });
+    expect(saved.statusCode).toBe(204);
+    const site = (await app.inject({ url: '/v1/site' })).json();
+    expect(site.announcement).toMatchObject({ active: true, href: '/get-verified' });
+    expect(site.seo.home).toEqual({ title: '', description: '' });
+    expect((await app.inject({ method: 'PUT', url: '/v1/admin/settings/site', headers: admin, payload: { announcement: { href: 'javascript:alert(1)' } } })).statusCode).toBe(400);
+
+    expect((await app.inject({ method: 'PUT', url: '/v1/admin/featured', headers: admin, payload: { slugs: ['no-such-company'] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/v1/admin/featured', headers: admin, payload: { slugs: [slug, slug] } })).statusCode).toBe(204);
+    expect((await app.inject({ url: '/v1/companies/featured' })).json().items.map((c: { slug: string }) => c.slug)).toEqual([slug]);
+    expect((await app.inject({ url: '/v1/admin/settings/billing', headers: admin })).json()).toMatchObject({ enabled: false, mode: 'off', plan: { total: 70_682 } });
+  });
+
+  it('adds, renames and hides services', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/categories',
+      headers: admin,
+      payload: { slug: 'drone-mapping', name: 'Drone Mapping', group: 'IT Services', groupSlug: 'it-services', description: 'Aerial surveys.' },
+    });
+    expect(created.statusCode).toBe(201);
+    expect((await app.inject({ url: '/v1/categories/drone-mapping' })).statusCode).toBe(200);
+    await app.inject({ method: 'PATCH', url: '/v1/admin/categories/drone-mapping', headers: admin, payload: { active: false } });
+    expect((await app.inject({ url: '/v1/categories/drone-mapping' })).statusCode).toBe(404);
+    const all = (await app.inject({ url: '/v1/admin/categories', headers: admin })).json();
+    expect(all.items.find((c: { slug: string }) => c.slug === 'drone-mapping')).toMatchObject({ active: false });
+  });
+
+  it('lets a signed-in person report a review, and upholding takes it down', async () => {
+    const pending = (await app.inject({ url: '/v1/admin/reviews?status=pending', headers: admin })).json().items[0];
+    await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${pending._id}`, headers: admin, payload: { status: 'published' } });
+    const reviewId = (await app.inject({ url: `/v1/companies/${slug}/reviews` })).json().items[0].id;
+    // The owner was signed out when suspended earlier, so sign in again.
+    const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'owner@acme.example.com', password: 'passw0rd-strong' } });
+    const owner = { authorization: `Bearer ${login.json().token}` };
+    expect((await app.inject({ method: 'POST', url: `/v1/reviews/${reviewId}/report`, payload: { reason: 'not-a-client', details: 'We never worked with this person.' } })).statusCode).toBe(401);
+    const sent = await app.inject({ method: 'POST', url: `/v1/reviews/${reviewId}/report`, headers: owner, payload: { reason: 'not-a-client', details: 'We never worked with this person.' } });
+    expect(sent.statusCode).toBe(202);
+    expect((await app.inject({ method: 'POST', url: `/v1/reviews/${reviewId}/report`, headers: owner, payload: { reason: 'other', details: 'Reporting the same review again.' } })).statusCode).toBe(409);
+
+    const queue = (await app.inject({ url: '/v1/admin/review-reports', headers: admin })).json();
+    expect(queue.items[0]).toMatchObject({ byCompanyOwner: true, reason: 'not-a-client', company: { slug }, review: { reviewer: { name: 'Rahul Mehta' } } });
+    expect((await app.inject({ url: '/v1/admin/overview', headers: admin })).json().queues.reports).toBe(1);
+
+    await app.inject({ method: 'PATCH', url: `/v1/admin/review-reports/${queue.items[0]._id}`, headers: admin, payload: { status: 'upheld', note: 'Reviewer could not show a contract.' } });
+    expect((await app.inject({ url: `/v1/companies/${slug}/reviews` })).json().items).toHaveLength(0);
+    expect((await app.inject({ url: `/v1/companies/${slug}` })).json().rating.count).toBe(0);
+  });
+});

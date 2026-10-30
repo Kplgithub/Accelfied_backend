@@ -68,6 +68,21 @@ export class BillingService {
     return this.razorpay !== null;
   }
 
+  /** What the admin sees on the plan settings page. Secrets are never returned. */
+  async settingsForAdmin() {
+    const storedPlan = await SettingModel.findById(PLAN_SETTING).lean<{ value?: string }>();
+    const keyId = this.razorpay?.config.keyId ?? '';
+    return {
+      enabled: this.enabled,
+      mode: keyId.startsWith('rzp_live_') ? 'live' : keyId ? 'test' : 'off',
+      keyId: keyId ? `${keyId.slice(0, 12)}…` : '',
+      webhookConfigured: Boolean(this.razorpay?.config.webhookSecret),
+      planId: this.planId ?? storedPlan?.value ?? '',
+      plan: { name: VERIFIED_PLAN.name, taxable: VERIFIED_PLAN.taxable, gst: VERIFIED_PLAN.gst, total: VERIFIED_PLAN.total, gstRate: VERIFIED_PLAN.gstRate },
+      seller: this.seller,
+    };
+  }
+
   async overview(userId: string): Promise<BillingDto> {
     const company = await this.ownedCompany(userId, false);
     const [subscription, verification, invoices] = company

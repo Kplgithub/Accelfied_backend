@@ -9,6 +9,9 @@ import type { CompanyService } from '../companies/company.service.js';
 import type { LeadService } from '../leads/lead.service.js';
 import type { ReviewService } from '../reviews/review.service.js';
 import type { TeamService } from '../team/team.service.js';
+import type { CategoryService } from '../categories/category.service.js';
+import type { ReviewReportService } from '../reviews/review-report.service.js';
+import type { SiteService } from '../site/site.service.js';
 import { AdminConsoleService } from './admin-console.service.js';
 import { adminConsoleRoutes } from './admin-console.routes.js';
 import { adminRoutes } from './admin.routes.js';
@@ -23,6 +26,9 @@ interface AdminApiDeps {
   billing: BillingService;
   blog: BlogService;
   team: TeamService;
+  reports: ReviewReportService;
+  site: SiteService;
+  categories: CategoryService;
 }
 
 /**
@@ -52,7 +58,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   });
 
   // Pass dependencies one by one: `deps` also carries this plugin's own prefix.
-  const { companies, reviews, leads, claims, billing, team, blog, auth } = deps;
+  const { companies, reviews, leads, claims, billing, team, blog, auth, reports, site, categories } = deps;
   await app.register(adminRoutes, { companies, reviews, leads, claims, billing });
-  await app.register(adminConsoleRoutes, { console: new AdminConsoleService(), team, blog, auth });
+  await app.register(adminConsoleRoutes, { console: new AdminConsoleService(), team, blog, auth, reports, site, categories, billing });
 };
