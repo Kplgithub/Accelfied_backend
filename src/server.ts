@@ -28,6 +28,18 @@ const app = await buildApp(env, createServices(cache, {
         ? { linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET } }
         : {}),
     },
+    ...(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET
+      ? {
+          razorpay: {
+            keyId: env.RAZORPAY_KEY_ID,
+            keySecret: env.RAZORPAY_KEY_SECRET,
+            webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
+            apiUrl: env.RAZORPAY_API_URL,
+            planId: env.RAZORPAY_PLAN_ID,
+          },
+        }
+      : {}),
+    seller: { legalName: env.SELLER_LEGAL_NAME, gstin: env.SELLER_GSTIN, address: env.SELLER_ADDRESS },
   }));
 logError = (message, error) => app.log.warn({ err: error }, message);
 logMail = (message) => app.log.info({ mail: message }, 'Email (log driver)');

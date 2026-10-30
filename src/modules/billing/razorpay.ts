@@ -1,0 +1,97 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { HttpError } from '../../lib/errors.js';
+
+export interface RazorpayConfig {
+  keyId: string;
+  keySecret: string;
+  webhookSecret?: string;
+  /** Tests and local runs point this at a stand-in server. */
+  apiUrl?: string;
+}
+
+export interface RazorpaySubscription {
+  id: string;
+  status: string;
+  current_start: number | null;
+  current_end: number | null;
+  ended_at?: number | null;
+}
+
+export interface RazorpayPayment {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  created_at: number;
+}
+
+/** The few Razorpay API calls the Verified plan needs. */
+export class RazorpayClient {
+  private readonly apiUrl: string;
+
+  constructor(
+    readonly config: RazorpayConfig,
+    private readonly fetchFn: typeof fetch = fetch,
+  ) {
+    this.apiUrl = (config.apiUrl ?? 'https://api.razorpay.com').replace(/\/+$/, '');
+  }
+
+  createPlan(body: { name: string; amount: number; description: string }): Promise<{ id: string }> {
+    return this.call('POST', '/v1/plans', {
+      period: 'monthly',
+      interval: 1,
+      item: { name: body.name, amount: body.amount, currency: 'INR', description: body.description },
+    });
+  }
+
+  createSubscription(planId: string, notes: Record<string, string>): Promise<RazorpaySubscription> {
+    // Ten years of monthly charges; the company can cancel at any time.
+    return this.call('POST', '/v1/subscriptions', { plan_id: planId, total_count: 120, customer_notify: 1, notes });
+  }
+
+  getSubscription(id: string): Promise<RazorpaySubscription> {
+    return this.call('GET', `/v1/subscriptions/${encodeURIComponent(id)}`);
+  }
+
+  cancelSubscription(id: string): Promise<RazorpaySubscription> {
+    return this.call('POST', `/v1/subscriptions/${encodeURIComponent(id)}/cancel`, { cancel_at_cycle_end: 1 });
+  }
+
+  getPayment(id: string): Promise<RazorpayPayment> {
+    return this.call('GET', `/v1/payments/${encodeURIComponent(id)}`);
+  }
+
+  /** Checkout returns this signature after the first payment of a subscription. */
+  checkoutSignatureValid(paymentId: string, subscriptionId: string, signature: string): boolean {
+    return safeEqual(hmac(this.config.keySecret, `${paymentId}|${subscriptionId}`), signature);
+  }
+
+  webhookSignatureValid(rawBody: string, signature: string): boolean {
+    return Boolean(this.config.webhookSecret) && safeEqual(hmac(this.config.webhookSecret ?? '', rawBody), signature);
+  }
+
+  private async call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    const res = await this.fetchFn(`${this.apiUrl}${path}`, {
+      method,
+      headers: {
+        authorization: `Basic ${Buffer.from(`${this.config.keyId}:${this.config.keySecret}`).toString('base64')}`,
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const data = (await res.json().catch(() => null)) as (T & { error?: { description?: string } }) | null;
+    if (!res.ok || !data) {
+      throw new HttpError(502, 'PAYMENT_PROVIDER_ERROR', data?.error?.description ?? 'The payment provider did not respond. Please try again.');
+    }
+    return data;
+  }
+}
+
+const hmac = (secret: string, data: string) => createHmac('sha256', secret).update(data).digest('hex');
+
+function safeEqual(expected: string, given: string): boolean {
+  const a = Buffer.from(expected);
+  const b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
+}

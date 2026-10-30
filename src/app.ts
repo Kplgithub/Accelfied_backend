@@ -13,6 +13,9 @@ import { accountRoutes } from './modules/account/account.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { OAuthService, type OAuthClient, type OAuthProvider } from './modules/auth/oauth.service.js';
+import { billingRoutes, razorpayWebhookRoutes } from './modules/billing/billing.routes.js';
+import { BillingService, type Seller } from './modules/billing/billing.service.js';
+import { RazorpayClient, type RazorpayConfig } from './modules/billing/razorpay.js';
 import { claimRoutes } from './modules/claims/claim.routes.js';
 import { ClaimService } from './modules/claims/claim.service.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
@@ -30,6 +33,7 @@ export interface Services {
   auth: AuthService;
   oauth: OAuthService;
   claims: ClaimService;
+  billing: BillingService;
   categories: CategoryService;
   companies: CompanyService;
   reviews: ReviewService;
@@ -43,6 +47,10 @@ export interface ServiceOptions {
   oauthClients?: Partial<Record<OAuthProvider, OAuthClient>>;
   /** Lets tests stand in for Google and LinkedIn. */
   oauthFetch?: typeof fetch;
+  razorpay?: RazorpayConfig & { planId?: string };
+  /** Lets tests stand in for Razorpay. */
+  razorpayFetch?: typeof fetch;
+  seller?: Seller;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
@@ -54,7 +62,9 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const leads = new LeadService(companies, categories);
   const oauth = new OAuthService(options.oauthClients ?? {}, options.oauthFetch);
   const claims = new ClaimService(companies);
-  return { cache, auth, oauth, claims, categories, companies, reviews, leads };
+  const razorpay = options.razorpay ? new RazorpayClient(options.razorpay, options.razorpayFetch) : null;
+  const billing = new BillingService(companies, razorpay, options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' }, options.razorpay?.planId);
+  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads };
 }
 
 export interface BuildOptions {
@@ -128,6 +138,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         allowedOrigins: [...new Set([...env.CORS_ORIGINS, new URL(env.WEBSITE_URL).origin])],
       });
       await v1.register(claimRoutes, { claims: services.claims, auth: services.auth });
+      await v1.register(billingRoutes, { billing: services.billing, auth: services.auth });
+      await v1.register(razorpayWebhookRoutes, { billing: services.billing });
       await v1.register(accountRoutes, {
         auth: services.auth,
         companies: services.companies,
@@ -144,6 +156,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         reviews: services.reviews,
         leads: services.leads,
         claims: services.claims,
+        billing: services.billing,
       });
     },
     { prefix: '/v1' },

@@ -10,6 +10,8 @@ import { REVIEW_STATUSES } from '../reviews/review.model.js';
 import type { ReviewService } from '../reviews/review.service.js';
 import { CLAIM_STATUSES } from '../claims/claim.model.js';
 import type { ClaimService } from '../claims/claim.service.js';
+import { VERIFICATION_STATUSES } from '../billing/billing.model.js';
+import type { BillingService } from '../billing/billing.service.js';
 
 interface AdminDeps {
   apiKey: string;
@@ -17,6 +19,7 @@ interface AdminDeps {
   reviews: ReviewService;
   leads: LeadService;
   claims: ClaimService;
+  billing: BillingService;
 }
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
@@ -29,7 +32,7 @@ const paging = {
  * Moderation endpoints for the admin panel. Protected by a shared key sent in
  * the `x-admin-key` header; the admin panel calls these from its server.
  */
-export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKey, companies, reviews, leads, claims }) => {
+export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKey, companies, reviews, leads, claims, billing }) => {
   const expected = Buffer.from(apiKey);
 
   app.addHook('onRequest', async (request) => {
@@ -105,6 +108,27 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
     },
     async (request, reply) => {
       await claims.decide(request.params.id, request.body.status, request.body.note);
+      return reply.code(204).send();
+    },
+  );
+
+  // Business checks for the paid Verified plan. Approving shows the badge while the plan is paying.
+  app.get(
+    '/verifications',
+    { schema: { querystring: z.object({ status: z.enum(VERIFICATION_STATUSES).default('pending'), ...paging }) } },
+    async (request) => billing.listVerifications(request.query.status, request.query.page, request.query.limit),
+  );
+
+  app.patch(
+    '/verifications/:id',
+    {
+      schema: {
+        params: z.object({ id: objectId }),
+        body: z.object({ status: z.enum(['approved', 'rejected']), note: z.string().max(1000).optional() }),
+      },
+    },
+    async (request, reply) => {
+      await billing.decideVerification(request.params.id, request.body.status, request.body.note);
       return reply.code(204).send();
     },
   );
