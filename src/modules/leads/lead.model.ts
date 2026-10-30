@@ -29,6 +29,8 @@ const leadSchema = new Schema(
 );
 
 leadSchema.index({ status: 1, createdAt: -1 });
+// Admin charts and reports read by creation date.
+leadSchema.index({ createdAt: -1 });
 leadSchema.index({ companyId: 1, createdAt: -1 });
 leadSchema.index({ 'contact.email': 1, createdAt: -1 });
 leadSchema.index({ clientUserId: 1, createdAt: -1 });

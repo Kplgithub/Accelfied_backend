@@ -1,7 +1,5 @@
-import { timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { unauthorized } from '../../lib/errors.js';
 import { COMPANY_STATUSES } from '../companies/company.model.js';
 import type { CompanyService } from '../companies/company.service.js';
 import { LEAD_STATUSES } from '../leads/lead.model.js';
@@ -15,7 +13,6 @@ import type { BillingService } from '../billing/billing.service.js';
 import { AdminInsightsService } from './admin-insights.service.js';
 
 interface AdminDeps {
-  apiKey: string;
   companies: CompanyService;
   reviews: ReviewService;
   leads: LeadService;
@@ -23,24 +20,14 @@ interface AdminDeps {
   billing: BillingService;
 }
 
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
-const paging = {
+export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
+export const paging = {
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 };
 
-/**
- * Moderation endpoints for the admin panel. Protected by a shared key sent in
- * the `x-admin-key` header; the admin panel calls these from its server.
- */
-export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKey, companies, reviews, leads, claims, billing }) => {
-  const expected = Buffer.from(apiKey);
-
-  app.addHook('onRequest', async (request) => {
-    const provided = Buffer.from(String(request.headers['x-admin-key'] ?? ''));
-    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) throw unauthorized();
-  });
-
+/** Moderation queues. Registered inside adminApi, which checks the admin key. */
+export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { companies, reviews, leads, claims, billing }) => {
   const insights = new AdminInsightsService();
 
   // Queue sizes, totals and this month's revenue (IST) for the admin home page.

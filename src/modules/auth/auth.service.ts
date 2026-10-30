@@ -1,13 +1,13 @@
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import type { Cache } from '../../lib/cache.js';
-import { conflict, HttpError, isDuplicateKey, unauthorized } from '../../lib/errors.js';
+import { conflict, HttpError, isDuplicateKey, notFound, unauthorized } from '../../lib/errors.js';
 import type { Mailer } from '../../lib/mailer.js';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '../../lib/password.js';
 import { hashToken, newToken } from '../../lib/tokens.js';
 import { toUserDto, type UserDto } from './auth.dto.js';
 import type { LoginBody, RegisterBody } from './auth.schemas.js';
 import { PasswordResetModel, SessionModel } from './session.model.js';
-import { UserModel, type User } from './user.model.js';
+import { UserModel, type User, type UserStatus } from './user.model.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_SHORT_MS = DAY_MS;
@@ -184,6 +184,14 @@ export class AuthService {
     await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
     // Social sign-in keeps people signed in, like most sites do.
     return { ...(await this.issueSession(user, true, meta)), created };
+  }
+
+  /** Admin action. Suspending also signs the person out everywhere. */
+  async setStatus(userId: string, status: UserStatus): Promise<void> {
+    if (!Types.ObjectId.isValid(userId)) throw notFound('Account not found');
+    const user = await UserModel.findByIdAndUpdate(userId, { $set: { status } }, { returnDocument: 'after', projection: { _id: 1 } }).lean<{ _id: Types.ObjectId }>();
+    if (!user) throw notFound('Account not found');
+    if (status === 'suspended') await this.endAllSessions(user._id);
   }
 
   private async issueSession(user: User, remember: boolean, meta: SessionMeta): Promise<IssuedSession> {
