@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+/* Accelfied brand tokens, shared with the website. */
+:root {
+  /* Brand palette set by the product owner. */
+  --paper: #f7f9fa; /* Background: off white */
+  --paper-deep: #edf2f4;
+  --surface: #ffffff; /* Cards: white */
+  --ink: #17313b; /* Secondary: deep teal, also the text colour */
+  --ink-soft: #4a5f69;
+  --ink-faint: #75878f;
+  --line: #e1e8eb;
+  --line-strong: #c9d4d9;
+  --brand: #c7362f; /* Primary: brick red, for main actions */
+  --brand-strong: #a92b25;
+  --brand-tint: #fbeceb;
+  --accent: #1b7499; /* Accent: blue teal, for links, focus and trust marks */
+  --accent-strong: #155c7a;
+  --accent-tint: #e3f0f5;
+  --accent-soft: #8ccbe2; /* Accent on deep teal backgrounds */
+  --saffron: #f0a531; /* Star ratings and "in review" states only */
+  --saffron-ink: #8f5608;
+  --saffron-tint: #fdf2df;
+  --night: #17313b;
+  --night-soft: #21434f;
+  --danger: #b42318;
+  --danger-tint: #fdecea;
+  --success: #1c7a4f;
+}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-tint: var(--brand-tint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-soft: var(--accent-soft);
+  --color-saffron: var(--saffron);
+  --color-saffron-ink: var(--saffron-ink);
+  --color-saffron-tint: var(--saffron-tint);
+  --color-night: var(--night);
+  --color-night-soft: var(--night-soft);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-success: var(--success);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 0 rgb(23 49 59 / 0.04), 0 8px 24px -12px rgb(23 49 59 / 0.14);
+  --shadow-lift: 0 1px 0 rgb(23 49 59 / 0.04), 0 22px 44px -20px rgb(23 49 59 / 0.32);
+
+  --animate-rise: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

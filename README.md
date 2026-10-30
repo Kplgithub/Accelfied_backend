@@ -80,6 +80,10 @@ Admin: `GET /v1/admin/verifications?status=pending` and `PATCH /v1/admin/verific
 
 Invoices are numbered per Indian financial year (`AF/2026-27/00001`). GST is CGST + SGST at 9% each when the buyer's GSTIN is in the seller's state, otherwise IGST at 18%. In the Razorpay dashboard, point a webhook at `<API_URL>/v1/webhooks/razorpay` with the `subscription.*` events.
 
+### Admin panel
+
+The admin panel is a separate Next.js app in [`admin/`](admin/README.md). It calls the `/v1/admin` routes from its server with `ADMIN_API_KEY`, and lets in only the Accelfied accounts listed in its `ADMIN_EMAILS`. `GET /v1/admin/overview` gives queue sizes and this month's revenue; `GET /v1/admin/payments` lists every payment.
+
 ## Data rules
 
 - Ratings shown anywhere come only from **published** reviews. A company's `rating` and `rankScore` are recomputed from its reviews every time a review is published or rejected; nothing writes them by hand.
