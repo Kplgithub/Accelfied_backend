@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
+import { requirePermission } from '@/lib/auth';
 import { budgetLabel, formatDateTime, slugLabel } from '@/lib/format';
 import type { AdminLead, Page } from '@/lib/types';
 
@@ -15,6 +16,7 @@ const TABS = [
 ];
 
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
+  await requirePermission('leads');
   const { status, page } = readQuery(await searchParams, STATUSES, 'new');
   const data = await adminGet<Page<AdminLead>>('/leads', { status, page, limit: 20 });
   return (

@@ -20,3 +20,8 @@ export function budgetLabel(value: string): string {
   if (value.endsWith('+')) return `${money(low)}+`;
   return high ? `${money(low)} – ${money(high)}` : value;
 }
+
+export const SIGN_IN: Record<string, string> = { email: 'Email', google: 'Google', linkedin: 'LinkedIn' };
+
+/** Listing statuses as the team says them. */
+export const STATUS_LABEL: Record<string, string> = { published: 'Live', pending: 'Waiting', suspended: 'Paused', rejected: 'Rejected' };

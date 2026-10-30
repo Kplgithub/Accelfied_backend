@@ -11,6 +11,7 @@ export const PERMISSIONS = [
   'users',
   'companies',
   'blog',
+  'settings',
   'analytics',
   'reports',
   'activity',
@@ -23,7 +24,7 @@ export const ROLES = {
   admin: PERMISSIONS.filter((p) => p !== 'team'),
   moderator: ['listings', 'reviews', 'claims', 'companies', 'activity'],
   finance: ['verifications', 'payments', 'reports', 'analytics', 'companies'],
-  editor: ['blog'],
+  editor: ['blog', 'settings'],
   support: ['users', 'companies', 'leads', 'claims'],
   custom: [],
 } as const satisfies Record<string, readonly Permission[]>;

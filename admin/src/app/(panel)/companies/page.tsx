@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
 import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
+import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
 import type { AdminCompany, Page } from '@/lib/types';
 
@@ -27,6 +28,7 @@ const CHOICES: Record<(typeof STATUSES)[number], Choice[]> = {
 };
 
 export default async function CompaniesPage({ searchParams }: PageProps<'/companies'>) {
+  await requirePermission('listings');
   const { status, page } = readQuery(await searchParams, STATUSES, 'pending');
   const data = await adminGet<Page<AdminCompany>>('/companies', { status, page, limit: 20 });
   return (

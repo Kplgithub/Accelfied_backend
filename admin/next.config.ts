@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   // The admin has its own lockfile inside the API repository.
   outputFileTracingRoot: __dirname,
+  // Report files are built with these at request time; they read their own font and template files.
+  serverExternalPackages: ['pdfkit', 'exceljs'],
   turbopack: {
     root: __dirname,
     rules: {

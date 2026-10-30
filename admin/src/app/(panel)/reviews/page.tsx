@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
 import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
+import { requirePermission } from '@/lib/auth';
 import { budgetLabel, formatDateTime, slugLabel } from '@/lib/format';
 import type { AdminReview, Page } from '@/lib/types';
 
@@ -24,6 +25,7 @@ const CHOICES: Record<(typeof STATUSES)[number], Choice[]> = {
 };
 
 export default async function ReviewsPage({ searchParams }: PageProps<'/reviews'>) {
+  await requirePermission('reviews');
   const { status, page } = readQuery(await searchParams, STATUSES, 'pending');
   const data = await adminGet<Page<AdminReview>>('/reviews', { status, page, limit: 20 });
   return (

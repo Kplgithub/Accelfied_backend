@@ -1,50 +1,97 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
+import { TrendChart } from '@/components/trend-chart';
 import { Card, PageHeader } from '@/components/ui';
 import { adminGet } from '@/lib/api';
+import { can, requireAdmin } from '@/lib/auth';
 import { formatCount, formatPaise } from '@/lib/format';
-import type { Overview } from '@/lib/types';
+import type { Permission } from '@/lib/permissions';
+import type { Analytics, Overview } from '@/lib/types';
 
-export default async function OverviewPage() {
-  const { queues, totals, revenue } = await adminGet<Overview>('/overview');
-  const work = [
-    { href: '/companies', label: 'Listings to approve', count: queues.companies },
-    { href: '/reviews', label: 'Reviews to publish', count: queues.reviews },
-    { href: '/claims', label: 'Ownership claims', count: queues.claims },
-    { href: '/verifications', label: 'Verified plan checks', count: queues.verifications },
-    { href: '/leads', label: 'New client briefs', count: queues.leads },
-  ];
-  const waiting = work.reduce((sum, item) => sum + (item.href === '/leads' ? 0 : item.count), 0);
+const WORK: Array<{ href: string; label: string; key: keyof Overview['queues']; permission: Permission; decision: boolean }> = [
+  { href: '/companies', label: 'Listings to approve', key: 'companies', permission: 'listings', decision: true },
+  { href: '/reviews', label: 'Reviews to publish', key: 'reviews', permission: 'reviews', decision: true },
+  { href: '/review-reports', label: 'Reported reviews', key: 'reports', permission: 'reviews', decision: true },
+  { href: '/claims', label: 'Ownership claims', key: 'claims', permission: 'claims', decision: true },
+  { href: '/verifications', label: 'Verified plan checks', key: 'verifications', permission: 'verifications', decision: true },
+  { href: '/leads', label: 'New client briefs', key: 'leads', permission: 'leads', decision: false },
+];
+
+export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
+  const admin = await requireAdmin();
+  const showCharts = can(admin, 'analytics');
+  const [{ queues, totals, revenue }, analytics, params] = await Promise.all([
+    adminGet<Overview>('/overview'),
+    showCharts ? adminGet<Analytics>('/analytics', { days: 30 }) : null,
+    searchParams,
+  ]);
+  const work = WORK.filter((item) => can(admin, item.permission));
+  const waiting = work.reduce((sum, item) => sum + (item.decision ? queues[item.key] : 0), 0);
+  const trend = (key: string) => analytics?.series.find((series) => series.key === key);
+
   return (
     <>
-      <PageHeader title="Overview" intro={waiting ? `${waiting} ${waiting === 1 ? 'item is' : 'items are'} waiting for a decision.` : 'Nothing is waiting for a decision.'} />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {work.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="group rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]"
-          >
-            <p className="text-sm text-ink-soft">{item.label}</p>
-            <p className={`mt-1 font-display text-4xl font-semibold tabular-nums ${item.count ? 'text-brand' : 'text-ink'}`}>{formatCount(item.count)}</p>
-            <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent">
-              Open <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-            </p>
-          </Link>
-        ))}
-      </div>
+      <PageHeader
+        title={`Hello, ${admin.firstName}`}
+        intro={work.length === 0 ? 'Your sections are in the menu.' : waiting ? `${waiting} ${waiting === 1 ? 'item is' : 'items are'} waiting for a decision.` : 'Nothing is waiting for a decision.'}
+      />
+      {params.denied && (
+        <p role="alert" className="mb-6 flex items-center gap-2 rounded-xl border border-saffron/40 bg-saffron-tint px-4 py-3 text-sm font-medium text-saffron-ink">
+          <ShieldAlert className="size-4 shrink-0" aria-hidden="true" /> You do not have access to that section. An owner can give it to you from Team.
+        </p>
+      )}
+
+      {work.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+          {work.map((item) => {
+            const count = queues[item.key];
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]"
+              >
+                <p className="text-sm text-ink-soft">{item.label}</p>
+                <p className={`mt-1 font-display text-4xl font-semibold tabular-nums ${count ? 'text-brand' : 'text-ink'}`}>{formatCount(count)}</p>
+                <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent">
+                  Open <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </p>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {analytics && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          {(['users', 'leads'] as const).map((key) => {
+            const series = trend(key);
+            return series ? (
+              <Card key={key}>
+                <div className="mb-3 flex items-baseline justify-between gap-3">
+                  <h2 className="font-display text-lg font-semibold">{series.label}</h2>
+                  <p className="text-sm text-ink-faint">{formatCount(series.total)} in 30 days</p>
+                </div>
+                <TrendChart label={`${series.label}, last 30 days`} points={series.points} />
+              </Card>
+            ) : null;
+          })}
+        </div>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card>
-          <h2 className="font-display text-xl font-semibold">Verified plan revenue</h2>
-          <p className="mt-1 text-sm text-ink-faint">This month, in IST</p>
-          <dl className="mt-5 grid grid-cols-2 gap-5">
-            <Stat label="Collected this month" value={formatPaise(revenue.monthTotal)} />
-            <Stat label="Before GST" value={formatPaise(revenue.monthTaxable)} />
-            <Stat label="Payments this month" value={formatCount(revenue.monthInvoices)} />
-            <Stat label="Collected all time" value={formatPaise(revenue.allTimeTotal)} />
-          </dl>
-        </Card>
+        {can(admin, 'payments') && (
+          <Card>
+            <h2 className="font-display text-xl font-semibold">Verified plan revenue</h2>
+            <p className="mt-1 text-sm text-ink-faint">This month, in IST</p>
+            <dl className="mt-5 grid grid-cols-2 gap-5">
+              <Stat label="Collected this month" value={formatPaise(revenue.monthTotal)} />
+              <Stat label="Before GST" value={formatPaise(revenue.monthTaxable)} />
+              <Stat label="Payments this month" value={formatCount(revenue.monthInvoices)} />
+              <Stat label="Collected all time" value={formatPaise(revenue.allTimeTotal)} />
+            </dl>
+          </Card>
+        )}
         <Card>
           <h2 className="font-display text-xl font-semibold">On the site</h2>
           <p className="mt-1 text-sm text-ink-faint">Live numbers</p>

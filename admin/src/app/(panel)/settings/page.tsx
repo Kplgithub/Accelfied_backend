@@ -1,0 +1,89 @@
+import type { Metadata } from 'next';
+import { ActionForm, Field, inputClass, Submit, Toggle } from '@/components/form';
+import { Card, PageHeader } from '@/components/ui';
+import { adminGet } from '@/lib/api';
+import { requirePermission } from '@/lib/auth';
+import type { SiteSettings } from '@/lib/types';
+import { saveSiteSettings } from '../../console-actions';
+
+export const metadata: Metadata = { title: 'Site settings' };
+
+const SEO_PAGES: Array<{ key: keyof SiteSettings['seo']; label: string; path: string }> = [
+  { key: 'home', label: 'Home page', path: '/' },
+  { key: 'services', label: 'All services', path: '/services' },
+  { key: 'agencies', label: 'Company directory', path: '/agencies' },
+  { key: 'blog', label: 'Blog', path: '/blog' },
+  { key: 'getVerified', label: 'Get Verified', path: '/get-verified' },
+];
+
+export default async function SettingsPage() {
+  await requirePermission('settings');
+  const settings = await adminGet<SiteSettings>('/settings/site');
+  const { announcement, contact, seo } = settings;
+
+  return (
+    <>
+      <PageHeader title="Site settings" intro="Change these without a new release. The website updates within a minute of saving." />
+      <ActionForm action={saveSiteSettings} className="max-w-4xl space-y-6">
+        <Card>
+          <h2 className="font-display text-lg font-semibold">Announcement bar</h2>
+          <p className="mt-1 text-sm text-ink-faint">A thin bar above the header on every page, for offers or news.</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Toggle name="announcementActive" label="Show the bar" defaultChecked={announcement.active} />
+            </div>
+            <Field label="Text" className="sm:col-span-2" hint="Up to 160 characters">
+              <input name="announcementText" defaultValue={announcement.text} maxLength={160} className={inputClass} />
+            </Field>
+            <Field label="Link text" hint="Optional, e.g. Get Verified">
+              <input name="announcementLabel" defaultValue={announcement.linkLabel} maxLength={40} className={inputClass} />
+            </Field>
+            <Field label="Link to" hint="A site path like /get-verified or a full https:// address">
+              <input name="announcementHref" defaultValue={announcement.href} maxLength={300} className={inputClass} />
+            </Field>
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="font-display text-lg font-semibold">Contact details</h2>
+          <p className="mt-1 text-sm text-ink-faint">Shown in the website footer.</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Email">
+              <input name="contactEmail" type="email" defaultValue={contact.email} maxLength={200} className={inputClass} />
+            </Field>
+            <Field label="Phone">
+              <input name="contactPhone" defaultValue={contact.phone} maxLength={40} className={inputClass} />
+            </Field>
+            <Field label="Address" className="sm:col-span-2">
+              <textarea name="contactAddress" defaultValue={contact.address} rows={2} maxLength={300} className={inputClass} />
+            </Field>
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="font-display text-lg font-semibold">Search engine titles</h2>
+          <p className="mt-1 text-sm text-ink-faint">The title and description Google shows for main pages. Leave empty to keep the default.</p>
+          <div className="mt-4 divide-y divide-line">
+            {SEO_PAGES.map((page) => (
+              <div key={page.key} className="grid gap-4 py-4 first:pt-0 last:pb-0 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                <div>
+                  <p className="text-sm font-medium text-ink">{page.label}</p>
+                  <p className="text-xs text-ink-faint">{page.path}</p>
+                </div>
+                <div className="grid gap-3">
+                  <Field label="Title" hint="Up to 70 characters">
+                    <input name={`seo.${page.key}.title`} defaultValue={seo[page.key].title} maxLength={70} className={inputClass} />
+                  </Field>
+                  <Field label="Description" hint="Up to 170 characters">
+                    <textarea name={`seo.${page.key}.description`} defaultValue={seo[page.key].description} rows={2} maxLength={170} className={inputClass} />
+                  </Field>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Submit>Save settings</Submit>
+      </ActionForm>
+    </>
+  );
+}
