@@ -52,9 +52,8 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
       },
     },
     async (request, reply) => {
-      const { status, verified } = request.body;
-      // Approving a listing is the verification step, so it earns the Verified badge unless told otherwise.
-      await companies.setStatus(request.params.id, status, verified ?? (status === 'published' ? true : undefined));
+      // Approval puts a listing live. The Verified badge is separate: it comes with the paid Verified plan.
+      await companies.setStatus(request.params.id, request.body.status, request.body.verified);
       return reply.code(204).send();
     },
   );

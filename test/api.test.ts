@@ -38,12 +38,19 @@ describe('categories', () => {
 });
 
 describe('company listing lifecycle', () => {
-  it('marks a listing Verified when an admin approves it', async () => {
+  it('puts an approved listing live without the Verified badge, and lists verified companies first', async () => {
     const created = await postApplication(app, applicationPayload({ name: 'Approval Default Studio', website: 'https://approval-default.example.com' }));
     const { id, slug } = created.json<{ id: string; slug: string }>();
     await app.inject({ method: 'PATCH', url: `/v1/admin/companies/${id}`, headers: admin, payload: { status: 'published' } });
     const profile = await app.inject({ url: `/v1/companies/${slug}` });
-    expect(profile.json<{ verified: boolean }>().verified).toBe(true);
+    expect(profile.json<{ verified: boolean }>().verified).toBe(false);
+
+    const paid = await publishedCompany({ name: 'Paid Verified Studio', website: 'https://paid-verified.example.com' });
+    const list = await app.inject({ url: '/v1/companies?sort=recommended&limit=50' });
+    const items = list.json<{ items: Array<{ slug: string; verified: boolean }> }>().items;
+    const firstUnverified = items.findIndex((item) => !item.verified);
+    expect(items.findIndex((item) => item.slug === paid.slug)).toBeLessThan(firstUnverified);
+    expect(items.slice(firstUnverified).every((item) => !item.verified)).toBe(true);
   });
 
   it('keeps applications hidden until an admin publishes them', async () => {

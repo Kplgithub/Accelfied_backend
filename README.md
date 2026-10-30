@@ -23,6 +23,8 @@ npm run dev                   # http://localhost:4000
 | GET | `/v1/categories` | All services, grouped |
 | GET | `/v1/categories/:slug` | One service |
 | GET | `/v1/companies` | Directory search. Filters: `service`, `country`, `city`, `budget`, `hourlyRate`, `teamSize`, `industry`, `minRating`, `verified`, `q`, `sort`, `page`, `limit` |
+
+`sort=recommended` lists Verified companies first, then by Bayesian rating. Admin approval (`PATCH /v1/admin/companies/:id {status: "published"}`) puts a listing live; the Verified badge is set separately (`verified: true`), for companies on the paid Verified plan.
 | GET | `/v1/companies/facets/countries` | Countries with listed companies, optional `service` |
 | GET | `/v1/companies/sitemap` | Published profile slugs for the website sitemap |
 | GET | `/v1/companies/:slug` | Public company profile |

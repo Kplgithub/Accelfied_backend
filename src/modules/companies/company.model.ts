@@ -100,7 +100,7 @@ const companySchema = new Schema(
 // folded into `searchKeys` (see buildSearchKeys) and indexed together with each
 // sort order.
 const DIRECTORY_SORTS: Array<Record<string, -1>> = [
-  { rankScore: -1 },
+  { verified: -1, rankScore: -1 },
   { 'rating.average': -1, 'rating.count': -1 },
   { 'rating.count': -1 },
   { publishedAt: -1 },
