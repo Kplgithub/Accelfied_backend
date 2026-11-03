@@ -43,7 +43,7 @@ jobs:
         run: |
           ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "mkdir -p $APP_DIR"
           rsync -az --delete \
-            --exclude '.git' --exclude 'node_modules' --exclude 'dist' \
+            --exclude '.git' --exclude 'node_modules' \
             --exclude '.env' --exclude '.env.local' --exclude '.env.production' \
             --exclude 'admin/node_modules' --exclude 'admin/.next' \
             --exclude 'admin/.env' --exclude 'admin/.env.local' --exclude 'admin/.env.production' \
@@ -59,8 +59,9 @@ jobs:
 
           cd "$APP_DIR"
           test -f .env || { echo "Missing $APP_DIR/.env on the server"; exit 1; }
-          npm ci --no-audit --no-fund
-          npm run build
+          # The API is compiled in GitHub Actions (dist/ is copied up): TypeScript 7 needs more
+          # memory than a small droplet has, so only runtime packages are installed here.
+          npm ci --omit=dev --no-audit --no-fund
           if pm2 describe accelfied-api >/dev/null 2>&1; then
             pm2 reload accelfied-api --update-env
           else
