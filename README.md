@@ -29,6 +29,8 @@ npm run dev                   # http://localhost:4000
 | GET | `/v1/companies/:slug/reviews` | Published reviews: `rating`, `service`, `sort`, `page`, `limit` |
 | GET | `/v1/stats` | Count of published companies and reviews |
 | GET | `/v1/reviews/recent` | Latest published reviews across companies, `limit` up to 12 |
+| GET | `/v1/seo/sitemap/companies` | Published profile slugs for the website sitemap, 40,000 per `page` (from 0), with `total` |
+| GET | `/v1/seo/places` | Every service offered per country and per city by published companies, with company count, review count and review-weighted rating. Feeds the website's location landing pages and sitemap |
 | POST | `/v1/companies/applications` | Signed in. A company asks to be listed (starts as `pending`) |
 | POST | `/v1/reviews` | Signed in. A client reviews a company (starts as `pending`) |
 | POST | `/v1/leads` | Signed in. A client asks for a quote |
