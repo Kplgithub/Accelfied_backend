@@ -23,6 +23,8 @@ import { blogRoutes } from './modules/blog/blog.routes.js';
 import { BlogService } from './modules/blog/blog.service.js';
 import { TeamService } from './modules/team/team.service.js';
 import { ReviewReportService } from './modules/reviews/review-report.service.js';
+import { seoRoutes } from './modules/seo/seo.routes.js';
+import { SeoService } from './modules/seo/seo.service.js';
 import { siteRoutes } from './modules/site/site.routes.js';
 import { SiteService } from './modules/site/site.service.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
@@ -48,6 +50,7 @@ export interface Services {
   team: TeamService;
   reports: ReviewReportService;
   site: SiteService;
+  seo: SeoService;
 }
 
 export interface ServiceOptions {
@@ -78,7 +81,8 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const team = new TeamService();
   const reports = new ReviewReportService(reviews);
   const site = new SiteService(cache, website);
-  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, team, reports, site };
+  const seo = new SeoService(cache);
+  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, team, reports, site, seo };
 }
 
 export interface BuildOptions {
@@ -165,6 +169,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
       await v1.register(siteRoutes, { site: services.site });
+      await v1.register(seoRoutes, { seo: services.seo });
       await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,
