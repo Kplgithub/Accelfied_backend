@@ -63,6 +63,8 @@ reviewSchema.index({ authorUserId: 1, createdAt: -1 });
 reviewSchema.index({ companyId: 1, createdAt: -1 });
 // Moderation queue.
 reviewSchema.index({ status: 1, createdAt: 1 });
+// Admin charts and reports read by creation date.
+reviewSchema.index({ createdAt: -1 });
 // One review per reviewer email per company.
 reviewSchema.index(
   { companyId: 1, 'reviewer.email': 1 },

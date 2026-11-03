@@ -3,8 +3,9 @@
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
-import { accountRequest, adminPatch, ApiError } from '@/lib/api';
-import { ADMIN_COOKIE, getAdmin, isAdminEmail } from '@/lib/auth';
+import { accountRequest, adminSend, ApiError } from '@/lib/api';
+import { accessFor, ADMIN_COOKIE, can, getAdmin } from '@/lib/auth';
+import type { Permission } from '@/lib/permissions';
 
 export interface ActionState {
   error?: string;
@@ -21,8 +22,8 @@ export async function login(_prev: ActionState, form: FormData): Promise<ActionS
   if (!email || !password) return { error: 'Enter your email and password.', email };
   // Same answer for unknown emails and non-admins, so the panel does not reveal who is an admin.
   const denied = { error: 'This email and password do not open the admin panel.', email };
-  if (!isAdminEmail(email)) return denied;
   try {
+    if (!(await accessFor(email))) return denied;
     const clientIp = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim();
     const session = await accountRequest<{ token: string; expiresAt: string }>('/auth/login', {
       method: 'POST',
@@ -53,29 +54,33 @@ export async function logout(): Promise<void> {
   redirect('/login');
 }
 
-/** Which statuses each queue accepts, mirrored from the API. */
+/** Which statuses each queue accepts (mirrored from the API) and who may decide. */
 const DECISIONS = {
-  companies: ['published', 'rejected', 'suspended'],
-  reviews: ['published', 'rejected'],
-  claims: ['approved', 'rejected'],
-  verifications: ['approved', 'rejected'],
-} as const;
+  companies: { statuses: ['published', 'rejected', 'suspended'], permission: 'listings', note: false },
+  reviews: { statuses: ['published', 'rejected'], permission: 'reviews', note: true },
+  claims: { statuses: ['approved', 'rejected'], permission: 'claims', note: true },
+  verifications: { statuses: ['approved', 'rejected'], permission: 'verifications', note: true },
+  'review-reports': { statuses: ['upheld', 'dismissed'], permission: 'reviews', note: true },
+  users: { statuses: ['active', 'suspended'], permission: 'users', note: false },
+} as const satisfies Record<string, { statuses: readonly string[]; permission: Permission; note: boolean }>;
 
 type Queue = keyof typeof DECISIONS;
 
 export async function decide(_prev: ActionState, form: FormData): Promise<ActionState> {
-  if (!(await getAdmin())) redirect('/login');
+  const admin = await getAdmin();
+  if (!admin) redirect('/login');
   const queue = field(form, 'queue') as Queue;
   const id = field(form, 'id');
   const status = field(form, 'status');
   const note = field(form, 'note').slice(0, 1000);
-  const allowed: readonly string[] = DECISIONS[queue] ?? [];
-  if (!allowed.includes(status) || !/^[a-f\d]{24}$/i.test(id)) return { error: 'This action is not allowed.' };
-  if (status === 'rejected' && queue !== 'companies' && queue !== 'reviews' && !note) return { error: 'Write a short reason. The company sees it.' };
+  const rule = DECISIONS[queue];
+  if (!rule || !(rule.statuses as readonly string[]).includes(status) || !/^[a-f\d]{24}$/i.test(id)) return { error: 'This action is not allowed.' };
+  if (!can(admin, rule.permission)) return { error: 'You do not have access to this section.' };
+  if (status === 'rejected' && (queue === 'claims' || queue === 'verifications') && !note) return { error: 'Write a short reason. The company sees it.' };
   try {
     const body: Record<string, unknown> = { status };
-    if (queue !== 'companies' && note) body.note = note;
-    await adminPatch(`/${queue}/${id}`, body);
+    if (rule.note && note) body.note = note;
+    await adminSend('PATCH', `/${queue}/${id}`, body, admin.email);
   } catch (error) {
     if (error instanceof ApiError && error.status < 500) return { error: error.message };
     console.error('Admin decision failed', error);

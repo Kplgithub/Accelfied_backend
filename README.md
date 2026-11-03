@@ -110,3 +110,15 @@ The admin panel is a separate Next.js app in [`admin/`](admin/README.md). It cal
 | `npm test` | API tests |
 | `npm run seed:categories` | Insert missing services |
 | `npm run db:indexes` | Create or update MongoDB indexes |
+
+#### Admin console API
+
+All under `/v1/admin` with `x-admin-key`. Changes carry `x-admin-actor` (the admin's email) and are written to the audit log.
+
+- Team: `GET|POST /team`, `PATCH|DELETE /team/:id`, `GET /team/lookup?email=`, `GET /activity?actor=&target=`
+- People and companies: `GET /users?q=&type=&status=`, `GET|PATCH /users/:id`, `GET /companies/search?q=&status=&verified=`, `GET /companies/:id`
+- Charts and reports: `GET /analytics?days=` (IST days, months beyond 90 days), `GET /export/:type?from=&to=&after=&limit=`
+- Content: `GET|POST /blog`, `GET|PATCH|DELETE /blog/:id`, `GET|POST /categories`, `PATCH /categories/:slug`, `GET|PUT /featured`, `GET|PUT /settings/site`, `GET /settings/billing`
+- Review reports: `GET /review-reports?status=`, `PATCH /review-reports/:id` (`upheld` takes the review down)
+
+Public: `GET /v1/blog`, `/v1/blog/:slug`, `/v1/blog/sitemap`, `GET /v1/site`, `GET /v1/companies/featured`, `POST /v1/reviews/:id/report` (signed in).

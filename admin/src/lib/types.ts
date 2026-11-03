@@ -105,7 +105,169 @@ export interface AdminPayment {
 }
 
 export interface Overview {
-  queues: { companies: number; reviews: number; claims: number; verifications: number; leads: number };
+  queues: { companies: number; reviews: number; claims: number; verifications: number; leads: number; reports: number };
   totals: { publishedCompanies: number; verifiedCompanies: number; publishedReviews: number; users: number; payingCompanies: number };
   revenue: { monthTotal: number; monthTaxable: number; monthInvoices: number; allTimeTotal: number };
+}
+
+export interface Analytics {
+  days: number;
+  grain: 'day' | 'month';
+  from: string;
+  series: Array<{ key: 'users' | 'companies' | 'reviews' | 'leads' | 'revenue'; label: string; unit: 'count' | 'paise'; points: Array<{ bucket: string; value: number }>; total: number }>;
+  breakdowns: Record<'leadServices' | 'countries' | 'ratings' | 'accountTypes', Array<{ label: string; value: number }>>;
+}
+
+export interface AdminUser {
+  _id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  accountType: 'client' | 'provider';
+  status: 'active' | 'suspended';
+  /** "email", "google", "linkedin". */
+  signIn: string[];
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+type Named = { company: { name: string } | string | null };
+
+export interface UserDetail {
+  user: AdminUser;
+  company: { _id: string; slug: string; name: string; status: string; verified: boolean } | null;
+  reviews: Array<Named & { _id: string; project: { title: string }; status: string; ratings: { overall: number }; createdAt: string }>;
+  leads: Array<Named & { _id: string; serviceName: string; status: string; budget: string; createdAt: string }>;
+  claims: Array<Named & { _id: string; status: string; workEmail: string; createdAt: string }>;
+  activeSessions: number;
+}
+
+export interface CompanyRow {
+  _id: string;
+  name: string;
+  slug: string;
+  status: AdminCompany['status'];
+  verified: boolean;
+  headquarters: Location;
+  rating: { average: number; count: number };
+  website: string;
+  teamSize: string;
+  applicant?: { email: string };
+  createdAt: string;
+}
+
+export interface AuditEntry {
+  _id: string;
+  actor: string;
+  method: string;
+  route: string;
+  targetId: string;
+  /** Missing on older entries and on changes with nothing short to record. */
+  detail?: Record<string, unknown>;
+  statusCode: number;
+  at: string;
+}
+
+export interface CompanyDetail {
+  company: AdminCompany & { ownerId?: string; logoUrl?: string; portfolio?: unknown[]; updatedAt: string };
+  owner: { _id: string; email: string; firstName: string; lastName: string; status: string; createdAt: string } | null;
+  reviews: Array<{ _id: string; reviewer: { name: string; companyName: string }; project: { title: string }; ratings: { overall: number }; status: string; createdAt: string }>;
+  leadCount: number;
+  leads: Array<{ _id: string; serviceName: string; budget: string; status: string; contact: { name: string; email: string }; createdAt: string }>;
+  subscription: { status: string; currentEnd?: string | null; cancelAtCycleEnd?: boolean; createdAt: string } | null;
+  invoices: AdminPayment[];
+  verification: Omit<AdminVerification, 'company' | 'subscriptionStatus'> | null;
+  claims: Array<{ _id: string; fullName: string; workEmail: string; status: string; createdAt: string }>;
+  posts: Array<{ _id: string; slug: string; title: string; kind: string; status: string; publishedAt?: string | null }>;
+  activity: AuditEntry[];
+}
+
+export interface TeamMember {
+  _id: string;
+  email: string;
+  name: string;
+  role: string;
+  permissions: string[];
+  status: 'active' | 'disabled';
+  addedBy: string;
+  lastActiveAt?: string | null;
+  createdAt: string;
+}
+
+export type PostKind = 'article' | 'company-feature' | 'interview';
+
+export interface BlogPostAdmin {
+  _id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  body?: string;
+  coverUrl: string;
+  kind: PostKind;
+  company: { slug: string; name: string } | null;
+  interviewee: { name: string; role: string };
+  tags: string[];
+  authorName: string;
+  seoTitle: string;
+  seoDescription: string;
+  status: 'draft' | 'published';
+  publishedAt?: string | null;
+  readMinutes: number;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface Category {
+  slug: string;
+  name: string;
+  group: string;
+  groupSlug: string;
+  description: string;
+  popular: boolean;
+  order: number;
+  active: boolean;
+}
+
+export interface FeaturedCompany {
+  _id: string;
+  name: string;
+  slug: string;
+  status: string;
+  verified: boolean;
+}
+
+export interface SiteSettings {
+  announcement: { active: boolean; text: string; linkLabel: string; href: string };
+  contact: { email: string; phone: string; address: string };
+  seo: Record<'home' | 'services' | 'agencies' | 'blog' | 'getVerified', { title: string; description: string }>;
+}
+
+export interface BillingSettings {
+  enabled: boolean;
+  mode: 'live' | 'test' | 'off';
+  keyId: string;
+  webhookConfigured: boolean;
+  planId: string;
+  plan: { name: string; taxable: number; gst: number; total: number; gstRate: number };
+  seller: { legalName: string; gstin: string; address: string };
+}
+
+export interface ReviewReportItem {
+  _id: string;
+  reporterEmail: string;
+  byCompanyOwner: boolean;
+  reason: 'not-a-client' | 'wrong-company' | 'offensive' | 'private-information' | 'other';
+  details: string;
+  status: 'open' | 'upheld' | 'dismissed';
+  reviewNote: string;
+  createdAt: string;
+  company: { name: string; slug: string } | null;
+  review: Pick<AdminReview, 'reviewer' | 'project' | 'ratings' | 'content' | 'status' | 'createdAt'> | null;
+}
+
+export interface ExportPage {
+  title: string;
+  columns: Array<{ key: string; label: string }>;
+  rows: Array<Record<string, string | number | boolean | null>>;
+  next: string | null;
 }

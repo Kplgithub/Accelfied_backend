@@ -18,7 +18,13 @@ import { BillingService, type Seller } from './modules/billing/billing.service.j
 import { RazorpayClient, type RazorpayConfig } from './modules/billing/razorpay.js';
 import { claimRoutes } from './modules/claims/claim.routes.js';
 import { ClaimService } from './modules/claims/claim.service.js';
-import { adminRoutes } from './modules/admin/admin.routes.js';
+import { adminApi } from './modules/admin/admin.plugin.js';
+import { blogRoutes } from './modules/blog/blog.routes.js';
+import { BlogService } from './modules/blog/blog.service.js';
+import { TeamService } from './modules/team/team.service.js';
+import { ReviewReportService } from './modules/reviews/review-report.service.js';
+import { siteRoutes } from './modules/site/site.routes.js';
+import { SiteService } from './modules/site/site.service.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
 import { CategoryService } from './modules/categories/category.service.js';
 import { companyRoutes } from './modules/companies/company.routes.js';
@@ -38,6 +44,10 @@ export interface Services {
   companies: CompanyService;
   reviews: ReviewService;
   leads: LeadService;
+  blog: BlogService;
+  team: TeamService;
+  reports: ReviewReportService;
+  site: SiteService;
 }
 
 export interface ServiceOptions {
@@ -56,7 +66,7 @@ export interface ServiceOptions {
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
   const website = options.website ?? new WebsiteNotifier(undefined, undefined);
   const auth = new AuthService(cache, options.mailer ?? new LogMailer(), options.websiteUrl ?? 'http://localhost:3000');
-  const categories = new CategoryService(cache);
+  const categories = new CategoryService(cache, website);
   const companies = new CompanyService(cache, categories, website);
   const reviews = new ReviewService(cache, companies, categories);
   const leads = new LeadService(companies, categories);
@@ -64,7 +74,11 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const claims = new ClaimService(companies);
   const razorpay = options.razorpay ? new RazorpayClient(options.razorpay, options.razorpayFetch) : null;
   const billing = new BillingService(companies, razorpay, options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' }, options.razorpay?.planId);
-  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads };
+  const blog = new BlogService(cache, website);
+  const team = new TeamService();
+  const reports = new ReviewReportService(reviews);
+  const site = new SiteService(cache, website);
+  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, team, reports, site };
 }
 
 export interface BuildOptions {
@@ -147,16 +161,24 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         leads: services.leads,
       });
       await v1.register(companyRoutes, { companies: services.companies, auth: services.auth });
-      await v1.register(reviewRoutes, { reviews: services.reviews, auth: services.auth, ipSalt: env.IP_HASH_SALT });
+      await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
-      await v1.register(adminRoutes, {
+      await v1.register(blogRoutes, { blog: services.blog });
+      await v1.register(siteRoutes, { site: services.site });
+      await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,
+        auth: services.auth,
         companies: services.companies,
         reviews: services.reviews,
         leads: services.leads,
         claims: services.claims,
         billing: services.billing,
+        blog: services.blog,
+        team: services.team,
+        reports: services.reports,
+        site: services.site,
+        categories: services.categories,
       });
     },
     { prefix: '/v1' },

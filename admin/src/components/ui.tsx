@@ -108,3 +108,80 @@ export function readPage(params: Params): number {
 export function readQuery<S extends string>(params: Params, statuses: readonly S[], fallback: S) {
   return { status: statuses.find((value) => value === params.status) ?? fallback, page: readPage(params) };
 }
+
+/** Pager that keeps the other filters in the URL. */
+export function QueryPager({ base, params, page, totalPages, total }: { base: string; params: Record<string, string | undefined>; page: number; totalPages: number; total: number }) {
+  const href = (target: number) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
+    query.set('page', String(target));
+    return `${base}?${query}`;
+  };
+  return (
+    <div className="mt-5 flex items-center justify-between text-sm">
+      <span className="text-ink-faint">
+        {totalPages > 1 ? `Page ${page} of ${totalPages} · ` : ''}
+        {total.toLocaleString('en-IN')} in total
+      </span>
+      <div className="flex gap-2">
+        {page > 1 && (
+          <Link href={href(page - 1)} className="rounded-full px-3.5 py-1.5 font-medium text-ink ring-1 ring-line hover:ring-line-strong">
+            Previous
+          </Link>
+        )}
+        {page < totalPages && (
+          <Link href={href(page + 1)} className="rounded-full px-3.5 py-1.5 font-medium text-ink ring-1 ring-line hover:ring-line-strong">
+            Next
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Reads one string search param, trimmed. */
+export function param(params: Params, key: string, max = 100): string {
+  const value = params[key];
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+/** Small filter chips that keep the search text. */
+export function Chips({ base, name, current, options, keep }: { base: string; name: string; current: string; options: Array<{ value: string; label: string }>; keep: Record<string, string> }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const query = new URLSearchParams();
+        for (const [key, value] of Object.entries(keep)) if (value) query.set(key, value);
+        if (option.value) query.set(name, option.value);
+        const active = option.value === current;
+        return (
+          <Link
+            key={option.value || 'all'}
+            href={`${base}${query.size ? `?${query}` : ''}`}
+            aria-current={active ? 'page' : undefined}
+            className={`rounded-full px-3 py-1 text-sm font-medium transition-colors ${active ? 'bg-ink text-white' : 'bg-surface text-ink-soft ring-1 ring-line hover:text-ink'}`}
+          >
+            {option.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SearchBox({ action, defaultValue, placeholder, hidden = {} }: { action: string; defaultValue: string; placeholder: string; hidden?: Record<string, string> }) {
+  return (
+    <form action={action} role="search" className="flex gap-2">
+      {Object.entries(hidden).map(([key, value]) => (value ? <input key={key} type="hidden" name={key} value={value} /> : null))}
+      <input
+        name="q"
+        type="search"
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="h-10 w-full min-w-0 rounded-full border border-line-strong bg-surface px-4 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 sm:w-80"
+      />
+      <button className="h-10 shrink-0 rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-night-soft">Search</button>
+    </form>
+  );
+}

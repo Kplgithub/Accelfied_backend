@@ -110,6 +110,8 @@ for (const sort of DIRECTORY_SORTS) {
   companySchema.index({ status: 1, ...sort, _id: -1 });
 }
 companySchema.index({ name: 'text', tagline: 'text', description: 'text' }, { weights: { name: 10, tagline: 4, description: 1 }, name: 'company_text' });
+// Admin search, charts and reports.
+companySchema.index({ createdAt: -1 });
 
 export type Company = InferSchemaType<typeof companySchema> & { _id: Types.ObjectId };
 export const CompanyModel = model('Company', companySchema);

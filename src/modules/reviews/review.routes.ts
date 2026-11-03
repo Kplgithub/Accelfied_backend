@@ -5,10 +5,12 @@ import { createReviewBody, listReviewsQuery } from './review.schemas.js';
 import type { ReviewService } from './review.service.js';
 import { currentAuth, requireAuth } from '../auth/auth.guard.js';
 import type { AuthService } from '../auth/auth.service.js';
+import { REPORT_REASONS } from './review-report.model.js';
+import type { ReviewReportService } from './review-report.service.js';
 
-export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; auth: AuthService; ipSalt: string }> = async (
+export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; reports: ReviewReportService; auth: AuthService; ipSalt: string }> = async (
   app,
-  { reviews, auth, ipSalt },
+  { reviews, reports, auth, ipSalt },
 ) => {
   app.get(
     '/companies/:slug/reviews',
@@ -38,6 +40,22 @@ export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; auth:
     async (request, reply) => {
       const result = await reviews.create(request.body, currentAuth(request).user, hashIp(request.ip, ipSalt));
       return reply.code(201).send(result);
+    },
+  );
+
+  app.post(
+    '/reviews/:id/report',
+    {
+      onRequest: requireAuth(auth),
+      schema: {
+        params: z.object({ id: z.string().max(40) }),
+        body: z.object({ reason: z.enum(REPORT_REASONS), details: z.string().trim().min(10).max(2000) }),
+      },
+      config: { rateLimit: { max: 10, timeWindow: '1 hour' } },
+    },
+    async (request, reply) => {
+      await reports.report(request.params.id, currentAuth(request).user, request.body);
+      return reply.code(202).send({ status: 'open' });
     },
   );
 };

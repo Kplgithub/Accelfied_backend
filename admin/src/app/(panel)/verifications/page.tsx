@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
 import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
+import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
 import type { AdminVerification, Page } from '@/lib/types';
 
@@ -29,6 +30,7 @@ const PLAN: Record<string, string> = {
 };
 
 export default async function VerificationsPage({ searchParams }: PageProps<'/verifications'>) {
+  await requirePermission('verifications');
   const { status, page } = readQuery(await searchParams, STATUSES, 'pending');
   const data = await adminGet<Page<AdminVerification>>('/verifications', { status, page, limit: 20 });
   return (

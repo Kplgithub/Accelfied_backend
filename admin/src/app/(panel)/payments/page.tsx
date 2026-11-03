@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import { Card, Empty, PageHeader, Pager, readPage } from '@/components/ui';
 import { adminGet } from '@/lib/api';
+import { requirePermission } from '@/lib/auth';
 import { formatDateTime, formatPaise } from '@/lib/format';
 import type { AdminPayment, Page } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Payments' };
 
 export default async function PaymentsPage({ searchParams }: PageProps<'/payments'>) {
+  await requirePermission('payments');
   const page = readPage(await searchParams);
   const data = await adminGet<Page<AdminPayment>>('/payments', { page, limit: 25 });
   return (

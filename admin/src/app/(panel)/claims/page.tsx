@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
 import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
+import { requirePermission } from '@/lib/auth';
 import { formatDateTime } from '@/lib/format';
 import type { AdminClaim, Page } from '@/lib/types';
 
@@ -19,6 +20,7 @@ const CHOICES: Choice[] = [
 ];
 
 export default async function ClaimsPage({ searchParams }: PageProps<'/claims'>) {
+  await requirePermission('claims');
   const { status, page } = readQuery(await searchParams, STATUSES, 'pending');
   const data = await adminGet<Page<AdminClaim>>('/claims', { status, page, limit: 20 });
   return (

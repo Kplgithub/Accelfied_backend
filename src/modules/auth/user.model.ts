@@ -30,6 +30,10 @@ userSchema.index(
   { unique: true, partialFilterExpression: { 'identities.subject': { $exists: true } } },
 );
 
+// Admin search, charts and reports.
+userSchema.index({ createdAt: -1 });
+userSchema.index({ status: 1, createdAt: -1 });
+
 export interface User {
   _id: Types.ObjectId;
   email: string;
