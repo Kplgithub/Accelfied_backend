@@ -38,6 +38,17 @@ export const changePasswordBody = z.object({
   password,
 });
 
+export const oauthStartQuery = z.object({
+  redirectUri: z.string().url().max(300),
+  accountType: z.enum(ACCOUNT_TYPES).default('client'),
+  next: z.string().max(8000).default(''),
+});
+
+export const oauthFinishBody = z.object({
+  code: z.string().min(1).max(2000),
+  state: z.string().min(20).max(200),
+});
+
 export const updateProfileBody = z.object({
   firstName: z.string().trim().min(1).max(60),
   lastName: z.string().trim().min(1).max(60),

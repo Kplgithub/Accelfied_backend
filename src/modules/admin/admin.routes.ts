@@ -8,12 +8,15 @@ import { LEAD_STATUSES } from '../leads/lead.model.js';
 import type { LeadService } from '../leads/lead.service.js';
 import { REVIEW_STATUSES } from '../reviews/review.model.js';
 import type { ReviewService } from '../reviews/review.service.js';
+import { CLAIM_STATUSES } from '../claims/claim.model.js';
+import type { ClaimService } from '../claims/claim.service.js';
 
 interface AdminDeps {
   apiKey: string;
   companies: CompanyService;
   reviews: ReviewService;
   leads: LeadService;
+  claims: ClaimService;
 }
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
@@ -26,7 +29,7 @@ const paging = {
  * Moderation endpoints for the admin panel. Protected by a shared key sent in
  * the `x-admin-key` header; the admin panel calls these from its server.
  */
-export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKey, companies, reviews, leads }) => {
+export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKey, companies, reviews, leads, claims }) => {
   const expected = Buffer.from(apiKey);
 
   app.addHook('onRequest', async (request) => {
@@ -49,6 +52,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
       },
     },
     async (request, reply) => {
+      // Approval puts a listing live. The Verified badge is separate: it comes with the paid Verified plan.
       await companies.setStatus(request.params.id, request.body.status, request.body.verified);
       return reply.code(204).send();
     },
@@ -74,7 +78,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
     },
     async (request, reply) => {
       const { status, verified, note } = request.body;
-      await reviews.moderate(request.params.id, status, { verified, note });
+      await reviews.moderate(request.params.id, status, { verified: verified ?? (status === 'published' ? true : undefined), note });
       return reply.code(204).send();
     },
   );
@@ -83,5 +87,25 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
     '/leads',
     { schema: { querystring: z.object({ status: z.enum(LEAD_STATUSES).default('new'), ...paging }) } },
     async (request) => leads.listByStatus(request.query.status, request.query.page, request.query.limit),
+  );
+
+  app.get(
+    '/claims',
+    { schema: { querystring: z.object({ status: z.enum(CLAIM_STATUSES).default('pending'), ...paging }) } },
+    async (request) => claims.listByStatus(request.query.status, request.query.page, request.query.limit),
+  );
+
+  app.patch(
+    '/claims/:id',
+    {
+      schema: {
+        params: z.object({ id: objectId }),
+        body: z.object({ status: z.enum(['approved', 'rejected']), note: z.string().max(1000).optional() }),
+      },
+    },
+    async (request, reply) => {
+      await claims.decide(request.params.id, request.body.status, request.body.note);
+      return reply.code(204).send();
+    },
   );
 };

@@ -28,9 +28,12 @@ npm run dev                   # http://localhost:4000
 | GET | `/v1/companies/:slug` | Public company profile |
 | GET | `/v1/companies/:slug/reviews` | Published reviews: `rating`, `service`, `sort`, `page`, `limit` |
 | GET | `/v1/stats` | Count of published companies and reviews |
+| GET | `/v1/reviews/recent` | Latest published reviews across companies, `limit` up to 12 |
 | POST | `/v1/companies/applications` | Signed in. A company asks to be listed (starts as `pending`) |
 | POST | `/v1/reviews` | Signed in. A client reviews a company (starts as `pending`) |
 | POST | `/v1/leads` | Signed in. A client asks for a quote |
+
+`sort=recommended` lists Verified companies first, then by Bayesian rating. Admin approval (`PATCH /v1/admin/companies/:id {status: "published"}`) puts a listing live; the Verified badge is set separately (`verified: true`), for companies on the paid Verified plan.
 
 ### Accounts
 
@@ -45,6 +48,11 @@ Signed-in requests send `Authorization: Bearer <token>`. The token comes from re
 | POST | `/v1/auth/change-password` | Ends every other session |
 | POST | `/v1/auth/forgot-password` | Emails a reset link valid for one hour. Always returns 204 |
 | POST | `/v1/auth/reset-password` | `token`, `password`. Ends every session |
+| GET | `/v1/auth/oauth/providers` | Which of Google and LinkedIn sign-in are set up |
+| GET | `/v1/auth/oauth/:provider/start` | `redirectUri`, `accountType`, `next`. Returns the provider's sign-in URL |
+| POST | `/v1/auth/oauth/:provider/finish` | `code`, `state` from the provider. Signs in, linking by confirmed email or creating the account |
+| POST | `/v1/companies/:slug/claims` | The real owner asks to manage a listed company. The work email must be on the company's website domain |
+| GET | `/v1/me/claims` | This account's claims and their status |
 | GET, PATCH | `/v1/me/company` | The listing this account manages |
 | POST, DELETE | `/v1/me/company/portfolio[/:id]` | Portfolio items on that listing |
 | GET | `/v1/me/company/reviews`, `/v1/me/company/leads` | Reviews and quote requests the listing received |
@@ -52,7 +60,7 @@ Signed-in requests send `Authorization: Bearer <token>`. The token comes from re
 
 Passwords are hashed with scrypt. After 10 failed logins an email is paused for 15 minutes. Emails go to the log until an email provider is chosen (`src/lib/mailer.ts`).
 
-Admin moderation (header `x-admin-key`): `GET /v1/admin/companies|reviews|leads?status=` and `PATCH /v1/admin/companies/:id`, `PATCH /v1/admin/reviews/:id`.
+Admin moderation (header `x-admin-key`): `GET /v1/admin/companies|reviews|leads|claims?status=` and `PATCH /v1/admin/companies/:id` (publish, verify), `PATCH /v1/admin/reviews/:id`, `PATCH /v1/admin/claims/:id` (`approved` moves the listing to the claimant).
 
 ## Data rules
 

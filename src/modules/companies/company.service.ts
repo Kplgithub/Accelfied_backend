@@ -21,7 +21,8 @@ const RANK_PRIOR_WEIGHT = 5;
 const RANK_PRIOR_MEAN = 4;
 
 const SORTS: Record<Exclude<ListCompaniesQuery['sort'], never>, Record<string, SortOrder>> = {
-  recommended: { rankScore: -1, _id: -1 },
+  // Verified companies are listed above the rest, then by rating.
+  recommended: { verified: -1, rankScore: -1, _id: -1 },
   rating: { 'rating.average': -1, 'rating.count': -1, _id: -1 },
   reviews: { 'rating.count': -1, _id: -1 },
   newest: { publishedAt: -1, _id: -1 },
@@ -50,7 +51,7 @@ export class CompanyService {
       let sort: Record<string, SortOrder | { $meta: 'textScore' }> = SORTS[query.sort];
       if (query.q && query.sort === 'recommended') {
         projection.score = { $meta: 'textScore' };
-        sort = { score: { $meta: 'textScore' }, rankScore: -1, _id: -1 };
+        sort = { score: { $meta: 'textScore' }, verified: -1, rankScore: -1, _id: -1 };
       }
       const [rows, total] = await Promise.all([
         CompanyModel.find(filter, projection).sort(sort).skip(skip).limit(query.limit).lean<Company[]>(),
@@ -217,6 +218,12 @@ export class CompanyService {
     if (!company) throw notFound('You do not have a company listing yet');
     await this.invalidate(company.slug);
     return toOwned(company);
+  }
+
+  /** Hands a listing to a new owner after our team approved their claim. */
+  async transferOwnership(companyId: Types.ObjectId, ownerId: Types.ObjectId): Promise<void> {
+    const company = await CompanyModel.findOneAndUpdate({ _id: companyId }, { $set: { ownerId } }, { projection: { slug: 1 } }).lean<{ slug: string }>();
+    if (company) await this.invalidate(company.slug);
   }
 
   async listByStatus(status: CompanyStatus, page: number, limit: number): Promise<Page<Company>> {

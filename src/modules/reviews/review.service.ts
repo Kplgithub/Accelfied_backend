@@ -45,6 +45,23 @@ export class ReviewService implements ReviewRatingSource {
     });
   }
 
+  /** Latest published reviews across all companies, for the home page. */
+  async recent(limit: number): Promise<Array<ReviewDto & { company: { slug: string; name: string } }>> {
+    const version = await this.cache.version('reviews:recent');
+    return this.cache.wrap(`reviews:recent:${version}:${limit}`, LIST_TTL_SECONDS, async () => {
+      const rows = await ReviewModel.find({ status: 'published' }, PUBLIC_PROJECTION).sort({ publishedAt: -1, _id: -1 }).limit(limit).lean<Review[]>();
+      const companies = await CompanyModel.find(
+        { _id: { $in: rows.map((row) => row.companyId) }, status: 'published' },
+        { slug: 1, name: 1 },
+      ).lean<Array<{ _id: Types.ObjectId; slug: string; name: string }>>();
+      const byId = new Map(companies.map((company) => [company._id.toString(), { slug: company.slug, name: company.name }]));
+      return rows.flatMap((row) => {
+        const company = byId.get(row.companyId.toString());
+        return company ? [{ ...toReviewDto(row), company }] : [];
+      });
+    });
+  }
+
   async create(body: CreateReviewBody, author: UserDto, ipHash: string): Promise<{ id: string; status: ReviewStatus }> {
     const companyId = await this.companies.getIdBySlug(body.companySlug);
     if ((await this.companies.ownerOf(companyId)) === author.id) {
@@ -92,7 +109,7 @@ export class ReviewService implements ReviewRatingSource {
     if (!review) throw notFound('Review not found');
 
     await this.companies.recomputeRating(review.companyId, this);
-    await this.cache.bump(`reviews:${review.companyId}`);
+    await Promise.all([this.cache.bump(`reviews:${review.companyId}`), this.cache.bump('reviews:recent')]);
   }
 
   /** Reviews the account has written, newest first, with the company they are about. */

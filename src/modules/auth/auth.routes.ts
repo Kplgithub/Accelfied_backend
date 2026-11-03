@@ -1,10 +1,30 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { HttpError } from '../../lib/errors.js';
 import { hashIp } from '../../lib/request.js';
 import { currentAuth, requireAuth } from './auth.guard.js';
-import { changePasswordBody, forgotPasswordBody, loginBody, registerBody, resetPasswordBody, updateProfileBody } from './auth.schemas.js';
+import { z } from 'zod';
+import {
+  changePasswordBody,
+  forgotPasswordBody,
+  loginBody,
+  oauthFinishBody,
+  oauthStartQuery,
+  registerBody,
+  resetPasswordBody,
+  updateProfileBody,
+} from './auth.schemas.js';
 import type { AuthService } from './auth.service.js';
+import { OAUTH_PROVIDERS, type OAuthService } from './oauth.service.js';
 
-export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthService; ipSalt: string }> = async (app, { auth, ipSalt }) => {
+interface AuthDeps {
+  auth: AuthService;
+  oauth: OAuthService;
+  ipSalt: string;
+  /** Only redirect URIs on these origins may receive sign-in codes. */
+  allowedOrigins: string[];
+}
+
+export const authRoutes: FastifyPluginAsyncZod<AuthDeps> = async (app, { auth, oauth, ipSalt, allowedOrigins }) => {
   const signedIn = requireAuth(auth);
 
   app.post(
@@ -24,6 +44,35 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthService; ipSalt: stri
     { schema: { body: loginBody }, config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } },
     async (request) =>
       auth.login(request.body, { userAgent: request.headers['user-agent'] ?? '', ipHash: hashIp(request.ip, ipSalt) }),
+  );
+
+  const providerParams = z.object({ provider: z.enum(OAUTH_PROVIDERS) });
+
+  app.get('/auth/oauth/providers', async () => ({ providers: oauth.enabled() }));
+
+  app.get(
+    '/auth/oauth/:provider/start',
+    { schema: { params: providerParams, querystring: oauthStartQuery }, config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
+    async (request) => {
+      const { redirectUri, accountType, next } = request.query;
+      if (!allowedOrigins.includes(new URL(redirectUri).origin)) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'Redirect address is not allowed');
+      }
+      return oauth.start(request.params.provider, redirectUri, accountType, next);
+    },
+  );
+
+  app.post(
+    '/auth/oauth/:provider/finish',
+    { schema: { params: providerParams, body: oauthFinishBody }, config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
+    async (request) => {
+      const { identity, accountType, next } = await oauth.finish(request.params.provider, request.body.code, request.body.state);
+      const session = await auth.signInWithIdentity(identity, accountType, {
+        userAgent: request.headers['user-agent'] ?? '',
+        ipHash: hashIp(request.ip, ipSalt),
+      });
+      return { ...session, next };
+    },
   );
 
   app.post('/auth/logout', { onRequest: signedIn }, async (request, reply) => {
