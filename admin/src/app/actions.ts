@@ -32,7 +32,8 @@ export async function login(_prev: ActionState, form: FormData): Promise<ActionS
     });
     (await cookies()).set(ADMIN_COOKIE, session.token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      // COOKIE_SECURE=false lets the panel sign in over plain http (e.g. http://IP:port) until a domain with https is set up.
+      secure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : process.env.NODE_ENV === 'production',
       sameSite: 'strict',
       path: '/',
       expires: new Date(session.expiresAt),
