@@ -16,7 +16,7 @@ export default async function LoginPage() {
         </div>
         <div className="rounded-[var(--radius-card)] bg-surface p-7 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.55)]">
           <h1 className="font-display text-2xl font-semibold text-ink">Admin log in</h1>
-          <p className="mt-1 text-sm text-ink-soft">Use your Accelfied account. Only admin emails can open this panel.</p>
+          <p className="mt-1 text-sm text-ink-soft">Log in with your Accelfied account. Only admin emails can open this panel.</p>
           <LoginForm />
         </div>
       </div>
