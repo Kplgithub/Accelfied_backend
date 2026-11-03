@@ -71,11 +71,8 @@ export const companyApplicationBody = z
     industries: z.array(z.enum(INDUSTRIES)).max(10).default([]),
     contactEmail: z.string().trim().email().max(200),
     contactPhone: z.string().trim().max(30).default(''),
-    applicant: z.object({
-      name: z.string().trim().min(2).max(120),
-      email: z.string().trim().email().max(200),
-      jobTitle: z.string().trim().max(120).default(''),
-    }),
+    /** Name and email come from the signed-in account. */
+    applicant: z.object({ jobTitle: z.string().trim().max(120).default('') }).default({ jobTitle: '' }),
     /** Honeypot. Real users never see or fill this field. */
     companyFax: z.string().max(0).optional(),
   })
@@ -88,3 +85,23 @@ export const companyApplicationBody = z
     path: ['services'],
   });
 export type CompanyApplicationBody = z.infer<typeof companyApplicationBody>;
+
+/** Fields an owner can change on their own listing without another review. */
+export const updateOwnCompanyBody = z.object({
+  tagline: z.string().trim().max(160),
+  description: z.string().trim().min(80).max(5000),
+  logoUrl: url.or(z.literal('')),
+  contactEmail: z.string().trim().email().max(200),
+  contactPhone: z.string().trim().max(30),
+  clients: z.array(z.string().trim().min(1).max(80)).max(30),
+});
+export type UpdateOwnCompanyBody = z.infer<typeof updateOwnCompanyBody>;
+
+export const portfolioItemBody = z.object({
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(1000).default(''),
+  imageUrl: url.or(z.literal('')).default(''),
+  url: url.or(z.literal('')).default(''),
+  serviceSlug: z.string().max(100).default(''),
+});
+export type PortfolioItemBody = z.infer<typeof portfolioItemBody>;

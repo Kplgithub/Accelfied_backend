@@ -1,12 +1,14 @@
 import { Types, type SortOrder } from 'mongoose';
 import type { Cache } from '../../lib/cache.js';
-import { conflict, HttpError, notFound } from '../../lib/errors.js';
+import { conflict, HttpError, isDuplicateKey, notFound } from '../../lib/errors.js';
 import { toPage, type Page } from '../../lib/request.js';
 import type { CategoryService } from '../categories/category.service.js';
 import type { CompanyService, ReviewRatingSource } from '../companies/company.service.js';
 import { PUBLIC_PROJECTION, toReviewDto, type ReviewDto } from './review.dto.js';
 import { ReviewModel, type Review, type ReviewStatus } from './review.model.js';
 import type { CreateReviewBody, ListReviewsQuery } from './review.schemas.js';
+import type { UserDto } from '../auth/auth.dto.js';
+import { CompanyModel } from '../companies/company.model.js';
 
 const LIST_TTL_SECONDS = 120;
 
@@ -43,15 +45,19 @@ export class ReviewService implements ReviewRatingSource {
     });
   }
 
-  async create(body: CreateReviewBody, ipHash: string): Promise<{ id: string; status: ReviewStatus }> {
+  async create(body: CreateReviewBody, author: UserDto, ipHash: string): Promise<{ id: string; status: ReviewStatus }> {
     const companyId = await this.companies.getIdBySlug(body.companySlug);
+    if ((await this.companies.ownerOf(companyId)) === author.id) {
+      throw new HttpError(403, 'FORBIDDEN', 'You cannot review a company you manage');
+    }
     const serviceName = await this.categories.nameOf(body.project.serviceSlug);
     if (!serviceName) throw new HttpError(400, 'VALIDATION_ERROR', 'Unknown service');
 
     try {
       const review = await ReviewModel.create({
         companyId,
-        reviewer: body.reviewer,
+        authorUserId: author.id,
+        reviewer: { ...body.reviewer, email: author.email },
         project: {
           title: body.project.title,
           serviceSlug: body.project.serviceSlug,
@@ -87,6 +93,53 @@ export class ReviewService implements ReviewRatingSource {
 
     await this.companies.recomputeRating(review.companyId, this);
     await this.cache.bump(`reviews:${review.companyId}`);
+  }
+
+  /** Reviews the account has written, newest first, with the company they are about. */
+  async listByAuthor(userId: string, page: number, limit: number): Promise<Page<AuthoredReviewDto>> {
+    const filter = { authorUserId: new Types.ObjectId(userId) };
+    const [rows, total] = await Promise.all([
+      ReviewModel.find(filter, PUBLIC_PROJECTION)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean<Review[]>(),
+      ReviewModel.countDocuments(filter),
+    ]);
+    const companies = await CompanyModel.find(
+      { _id: { $in: [...new Set(rows.map((row) => row.companyId.toString()))] } },
+      { slug: 1, name: 1, status: 1 },
+    ).lean<Array<{ _id: Types.ObjectId; slug: string; name: string; status: string }>>();
+    const byId = new Map(companies.map((company) => [company._id.toString(), company]));
+    const items = rows.map((row) => {
+      const company = byId.get(row.companyId.toString());
+      return {
+        ...toReviewDto(row),
+        status: row.status,
+        submittedAt: row.createdAt.toISOString(),
+        company: company ? { slug: company.slug, name: company.name, published: company.status === 'published' } : null,
+      };
+    });
+    return toPage(items, total, page, limit);
+  }
+
+  /** Every review about one company, in every status, for its owner's dashboard. */
+  async listForOwnedCompany(companyId: Types.ObjectId, page: number, limit: number): Promise<Page<OwnedReviewDto>> {
+    const filter: Record<string, unknown> = { companyId, status: { $in: ['pending', 'published'] } };
+    const [rows, total] = await Promise.all([
+      ReviewModel.find(filter, PUBLIC_PROJECTION)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean<Review[]>(),
+      ReviewModel.countDocuments(filter),
+    ]);
+    return toPage(
+      rows.map((row) => ({ ...toReviewDto(row), status: row.status, submittedAt: row.createdAt.toISOString() })),
+      total,
+      page,
+      limit,
+    );
   }
 
   async listByStatus(status: ReviewStatus, page: number, limit: number): Promise<Page<Review>> {
@@ -148,10 +201,15 @@ export class ReviewService implements ReviewRatingSource {
   }
 }
 
-function monthToDate(month: string): Date {
-  return new Date(`${month}-01T00:00:00.000Z`);
+export interface OwnedReviewDto extends ReviewDto {
+  status: ReviewStatus;
+  submittedAt: string;
 }
 
-function isDuplicateKey(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === 11000;
+export interface AuthoredReviewDto extends OwnedReviewDto {
+  company: { slug: string; name: string; published: boolean } | null;
+}
+
+function monthToDate(month: string): Date {
+  return new Date(`${month}-01T00:00:00.000Z`);
 }

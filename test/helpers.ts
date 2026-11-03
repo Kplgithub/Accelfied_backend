@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { buildApp, createServices, type Services } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { Cache } from '../src/lib/cache.js';
+import type { Mailer } from '../src/lib/mailer.js';
 
 export const ADMIN_KEY = 'test-admin-key-0123456789abcdef0123';
 
@@ -11,7 +12,7 @@ export const ADMIN_KEY = 'test-admin-key-0123456789abcdef0123';
  * database; it is dropped before each test file.
  */
 export async function setupApp(
-  options: { rateLimit?: boolean; redisUrl?: string } = {},
+  options: { rateLimit?: boolean; redisUrl?: string; mailer?: Mailer } = {},
 ): Promise<{ app: FastifyInstance; services: Services }> {
   const uri = process.env.MONGO_URI_TEST ?? 'mongodb://127.0.0.1:27017/accelfied_test?directConnection=true';
   const env = loadEnv({
@@ -26,8 +27,9 @@ export async function setupApp(
   await Promise.all(Object.values(mongoose.models).map((model) => model.syncIndexes()));
   const cache = Cache.create(options.redisUrl);
   await cache.client?.flushdb();
-  const services = createServices(cache);
+  const services = createServices(cache, { mailer: options.mailer, websiteUrl: 'https://accelfied.test' });
   await services.categories.seed();
+  resetUsers();
   const app = await buildApp(env, services, { rateLimit: options.rateLimit ?? false });
   return { app, services };
 }
@@ -36,6 +38,44 @@ export async function teardown(app: FastifyInstance, services?: Services): Promi
   await app.close();
   await services?.cache.close();
   await mongoose.disconnect();
+}
+
+const tokens = new Map<string, string>();
+let ownerCount = 0;
+
+/** Signs up (once per email) and returns headers that act as that account. */
+export async function asUser(
+  app: FastifyInstance,
+  email: string,
+  accountType: 'client' | 'provider' = 'client',
+): Promise<{ authorization: string }> {
+  let token = tokens.get(email);
+  if (!token) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      payload: { firstName: 'Test', lastName: 'User', email, password: 'passw0rd-strong', accountType },
+    });
+    if (res.statusCode !== 201) throw new Error(`register failed: ${res.body}`);
+    token = res.json<{ token: string }>().token;
+    tokens.set(email, token);
+  }
+  return { authorization: `Bearer ${token}` };
+}
+
+/** Each listing needs its own owner account, since an account manages one company. */
+export async function postApplication(app: FastifyInstance, payload: Record<string, unknown>) {
+  ownerCount += 1;
+  const headers = await asUser(app, `owner${ownerCount}-${Date.now()}@example.com`, 'provider');
+  return app.inject({ method: 'POST', url: '/v1/companies/applications', headers, payload });
+}
+
+export async function postReview(app: FastifyInstance, payload: ReturnType<typeof reviewPayload>) {
+  return app.inject({ method: 'POST', url: '/v1/reviews', headers: await asUser(app, payload.reviewer.email), payload });
+}
+
+export function resetUsers(): void {
+  tokens.clear();
 }
 
 export function applicationPayload(overrides: Record<string, unknown> = {}) {

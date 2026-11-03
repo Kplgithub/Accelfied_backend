@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ADMIN_KEY, applicationPayload, reviewPayload, setupApp, teardown } from './helpers.js';
+import { ADMIN_KEY, applicationPayload, asUser, postApplication, postReview, reviewPayload, setupApp, teardown } from './helpers.js';
 
 let app: FastifyInstance;
 const admin = { 'x-admin-key': ADMIN_KEY };
@@ -14,7 +14,7 @@ afterAll(async () => {
 });
 
 async function publishedCompany(overrides: Record<string, unknown> = {}) {
-  const created = await app.inject({ method: 'POST', url: '/v1/companies/applications', payload: applicationPayload(overrides) });
+  const created = await postApplication(app, applicationPayload(overrides));
   expect(created.statusCode).toBe(201);
   const { id, slug } = created.json<{ id: string; slug: string }>();
   const published = await app.inject({ method: 'PATCH', url: `/v1/admin/companies/${id}`, headers: admin, payload: { status: 'published', verified: true } });
@@ -39,11 +39,7 @@ describe('categories', () => {
 
 describe('company listing lifecycle', () => {
   it('keeps applications hidden until an admin publishes them', async () => {
-    const created = await app.inject({
-      method: 'POST',
-      url: '/v1/companies/applications',
-      payload: applicationPayload({ name: 'Hidden Labs', website: 'https://hidden.example.com' }),
-    });
+    const created = await postApplication(app, applicationPayload({ name: 'Hidden Labs', website: 'https://hidden.example.com' }));
     expect(created.statusCode).toBe(201);
     const { slug, status } = created.json<{ slug: string; status: string }>();
     expect(status).toBe('pending');
@@ -53,31 +49,19 @@ describe('company listing lifecycle', () => {
   });
 
   it('rejects a second application for the same website', async () => {
-    await app.inject({ method: 'POST', url: '/v1/companies/applications', payload: applicationPayload({ website: 'https://dupe.example.com' }) });
-    const again = await app.inject({
-      method: 'POST',
-      url: '/v1/companies/applications',
-      payload: applicationPayload({ name: 'Other Name', website: 'https://DUPE.example.com/' }),
-    });
+    await postApplication(app, applicationPayload({ website: 'https://dupe.example.com' }));
+    const again = await postApplication(app, applicationPayload({ name: 'Other Name', website: 'https://DUPE.example.com/' }));
     expect(again.statusCode).toBe(409);
   });
 
   it('validates that service focus adds up to 100%', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/companies/applications',
-      payload: applicationPayload({ website: 'https://sum.example.com', services: [{ slug: 'web-development', percent: 50 }] }),
-    });
+    const res = await postApplication(app, applicationPayload({ website: 'https://sum.example.com', services: [{ slug: 'web-development', percent: 50 }] }));
     expect(res.statusCode).toBe(400);
     expect(res.json<{ issues: Array<{ path: string }> }>().issues[0]?.path).toBe('services');
   });
 
   it('drops submissions that fill the honeypot', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/companies/applications',
-      payload: applicationPayload({ website: 'https://bot.example.com', companyFax: 'spam' }),
-    });
+    const res = await postApplication(app, applicationPayload({ website: 'https://bot.example.com', companyFax: 'spam' }));
     expect(res.statusCode).toBe(400);
   });
 
@@ -96,13 +80,9 @@ describe('reviews and ratings', () => {
   it('only counts published reviews in the rating', async () => {
     const { id: companyId, slug } = await publishedCompany({ name: 'Rated Works', website: 'https://rated.example.com' });
 
-    const first = await app.inject({ method: 'POST', url: '/v1/reviews', payload: reviewPayload(slug, { overall: 5 }) });
+    const first = await postReview(app, reviewPayload(slug, { overall: 5 }));
     expect(first.statusCode).toBe(201);
-    const second = await app.inject({
-      method: 'POST',
-      url: '/v1/reviews',
-      payload: reviewPayload(slug, { overall: 4, email: 'meera@fabrikam.example.com' }),
-    });
+    const second = await postReview(app, reviewPayload(slug, { overall: 4, email: 'meera@fabrikam.example.com' }));
     expect(second.statusCode).toBe(201);
 
     // Pending reviews do not change anything public.
@@ -130,15 +110,15 @@ describe('reviews and ratings', () => {
 
   it('allows one review per reviewer per company', async () => {
     const { slug } = await publishedCompany({ name: 'Once Only', website: 'https://once.example.com' });
-    expect((await app.inject({ method: 'POST', url: '/v1/reviews', payload: reviewPayload(slug) })).statusCode).toBe(201);
-    expect((await app.inject({ method: 'POST', url: '/v1/reviews', payload: reviewPayload(slug) })).statusCode).toBe(409);
+    expect((await postReview(app, reviewPayload(slug))).statusCode).toBe(201);
+    expect((await postReview(app, reviewPayload(slug))).statusCode).toBe(409);
   });
 
   it('hides the reviewer name when they ask to stay anonymous', async () => {
     const { slug } = await publishedCompany({ name: 'Quiet Co', website: 'https://quiet.example.com' });
     const payload = reviewPayload(slug);
     payload.reviewer.anonymous = true;
-    const created = await app.inject({ method: 'POST', url: '/v1/reviews', payload });
+    const created = await postReview(app, payload);
     await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${created.json<{ id: string }>().id}`, headers: admin, payload: { status: 'published' } });
     const page = (await app.inject({ url: `/v1/companies/${slug}/reviews` })).json<{ items: Array<{ reviewer: { name: string | null; companyName: string | null } }> }>();
     expect(page.items[0]?.reviewer).toMatchObject({ name: null, companyName: null });
@@ -196,6 +176,7 @@ describe('quote requests', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/v1/leads',
+      headers: await asUser(app, 'priya@litware.example.com'),
       payload: {
         companySlug: slug,
         serviceSlug: 'web-development',

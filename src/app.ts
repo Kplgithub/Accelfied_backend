@@ -7,7 +7,11 @@ import mongoose from 'mongoose';
 import type { Env } from './config/env.js';
 import { Cache } from './lib/cache.js';
 import { HttpError } from './lib/errors.js';
+import { LogMailer, type Mailer } from './lib/mailer.js';
 import { WebsiteNotifier } from './lib/website.js';
+import { accountRoutes } from './modules/account/account.routes.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { AuthService } from './modules/auth/auth.service.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
 import { CategoryService } from './modules/categories/category.service.js';
@@ -20,18 +24,27 @@ import { ReviewService } from './modules/reviews/review.service.js';
 
 export interface Services {
   cache: Cache;
+  auth: AuthService;
   categories: CategoryService;
   companies: CompanyService;
   reviews: ReviewService;
   leads: LeadService;
 }
 
-export function createServices(cache: Cache, website: WebsiteNotifier = new WebsiteNotifier(undefined, undefined)): Services {
+export interface ServiceOptions {
+  website?: WebsiteNotifier;
+  mailer?: Mailer;
+  websiteUrl?: string;
+}
+
+export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
+  const website = options.website ?? new WebsiteNotifier(undefined, undefined);
+  const auth = new AuthService(cache, options.mailer ?? new LogMailer(), options.websiteUrl ?? 'http://localhost:3000');
   const categories = new CategoryService(cache);
   const companies = new CompanyService(cache, categories, website);
   const reviews = new ReviewService(cache, companies, categories);
   const leads = new LeadService(companies, categories);
-  return { cache, categories, companies, reviews, leads };
+  return { cache, auth, categories, companies, reviews, leads };
 }
 
 export interface BuildOptions {
@@ -50,11 +63,12 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
     requestTimeout: 15_000,
   });
 
+  app.decorateRequest('auth', null);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
   await app.register(helmet, { contentSecurityPolicy: false });
-  await app.register(cors, { origin: env.CORS_ORIGINS, methods: ['GET', 'POST', 'PATCH'] });
+  await app.register(cors, { origin: env.CORS_ORIGINS, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
   if (options.rateLimit !== false) {
     await app.register(rateLimit, {
       global: true,
@@ -97,9 +111,16 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
   await app.register(
     async (v1) => {
       await v1.register(categoryRoutes, { categories: services.categories });
-      await v1.register(companyRoutes, { companies: services.companies });
-      await v1.register(reviewRoutes, { reviews: services.reviews, ipSalt: env.IP_HASH_SALT });
-      await v1.register(leadRoutes, { leads: services.leads, ipSalt: env.IP_HASH_SALT });
+      await v1.register(authRoutes, { auth: services.auth, ipSalt: env.IP_HASH_SALT });
+      await v1.register(accountRoutes, {
+        auth: services.auth,
+        companies: services.companies,
+        reviews: services.reviews,
+        leads: services.leads,
+      });
+      await v1.register(companyRoutes, { companies: services.companies, auth: services.auth });
+      await v1.register(reviewRoutes, { reviews: services.reviews, auth: services.auth, ipSalt: env.IP_HASH_SALT });
+      await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(adminRoutes, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,

@@ -24,6 +24,8 @@ const envSchema = z.object({
   ADMIN_API_KEY: z.string().min(32, 'ADMIN_API_KEY must be at least 32 characters'),
   IP_HASH_SALT: z.string().min(16, 'IP_HASH_SALT must be at least 16 characters'),
   TRUST_PROXY: booleanString,
+  /** Public website address, used in links inside emails. */
+  WEBSITE_URL: z.string().url().default('http://localhost:3000'),
   /** Optional. The website's /api/revalidate endpoint and its shared secret. */
   WEBSITE_REVALIDATE_URL: z.string().url().optional(),
   WEBSITE_REVALIDATE_SECRET: z.string().min(16).optional(),

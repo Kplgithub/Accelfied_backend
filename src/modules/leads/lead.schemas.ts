@@ -10,7 +10,6 @@ export const createLeadBody = z.object({
   preferredLocation: z.string().trim().max(120).default(''),
   contact: z.object({
     name: z.string().trim().min(2).max(120),
-    email: z.string().trim().email().max(200),
     phone: z.string().trim().max(30).default(''),
     companyName: z.string().trim().max(120).default(''),
   }),
