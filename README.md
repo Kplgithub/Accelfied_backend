@@ -1,0 +1,62 @@
+# Accelfied API
+
+Backend for the Accelfied directory: service categories, company listings, client reviews and quote requests.
+
+Stack: Node.js 22, TypeScript, Fastify 5, MongoDB (Mongoose 9), optional Redis.
+
+## Run locally
+
+```bash
+cp .env.example .env          # then edit values
+npm install
+npm run seed:categories       # loads the starting service taxonomy (safe to re-run)
+npm run dev                   # http://localhost:4000
+```
+
+`npm test` runs the API tests against a real MongoDB. Set `MONGO_URI_TEST` to a disposable database (it is dropped on every run); the default is `mongodb://127.0.0.1:27017/accelfied_test`.
+
+## API (v1)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Liveness and MongoDB status |
+| GET | `/v1/categories` | All services, grouped |
+| GET | `/v1/categories/:slug` | One service |
+| GET | `/v1/companies` | Directory search. Filters: `service`, `country`, `city`, `budget`, `hourlyRate`, `teamSize`, `industry`, `minRating`, `verified`, `q`, `sort`, `page`, `limit` |
+| GET | `/v1/companies/facets/countries` | Countries with listed companies, optional `service` |
+| GET | `/v1/companies/sitemap` | Published profile slugs for the website sitemap |
+| GET | `/v1/companies/:slug` | Public company profile |
+| GET | `/v1/companies/:slug/reviews` | Published reviews: `rating`, `service`, `sort`, `page`, `limit` |
+| GET | `/v1/stats` | Count of published companies and reviews |
+| POST | `/v1/companies/applications` | A company asks to be listed (starts as `pending`) |
+| POST | `/v1/reviews` | A client reviews a company (starts as `pending`) |
+| POST | `/v1/leads` | A client asks for a quote |
+
+Admin moderation (header `x-admin-key`): `GET /v1/admin/companies|reviews|leads?status=` and `PATCH /v1/admin/companies/:id`, `PATCH /v1/admin/reviews/:id`.
+
+## Data rules
+
+- Ratings shown anywhere come only from **published** reviews. A company's `rating` and `rankScore` are recomputed from its reviews every time a review is published or rejected; nothing writes them by hand.
+- New companies and reviews are hidden until a moderator approves them.
+- Reviewer email, IP hash, company contact and applicant details are never returned by public endpoints.
+- All timestamps are stored in UTC. The website shows them in IST.
+
+## Built to scale
+
+- **Stateless API.** Any number of instances can run behind a load balancer. Rate limits and caches move to Redis when `REDIS_URL` is set, so limits hold across instances.
+- **Indexes match queries.** Service and country both live in arrays, which MongoDB cannot combine in one compound index, so each company stores `searchKeys` (`s:<service>`, `c:<country>`, `sc:<service>:<country>`). Every directory query is `status + searchKeys + sort`, which is served by one index with no in-memory sort.
+- **Caching.** Lists, profiles, facets and stats are cached in Redis with short TTLs. Writes bump a version key, which invalidates every cached list at once without scanning keys. Responses also send `Cache-Control` so a CDN can absorb read traffic.
+- **Bounded work per request.** Page size is capped at 50 and pages at 100. Bodies are capped at 256 KB, and requests time out after 15 seconds.
+- **Path to sharding.** Reviews are always read by `companyId`, so `{ companyId: "hashed" }` is a natural shard key; companies can shard on `_id` and use the same indexes.
+- **Indexes are not built on boot in production.** Run `npm run db:indexes` during deploys.
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Start with reload |
+| `npm run build` / `npm start` | Compile to `dist/` and run |
+| `npm run typecheck` | Type check |
+| `npm test` | API tests |
+| `npm run seed:categories` | Insert missing services |
+| `npm run db:indexes` | Create or update MongoDB indexes |
