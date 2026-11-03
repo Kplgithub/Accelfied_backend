@@ -18,7 +18,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +27,15 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Check the API compiles
+      # Build here, not on the server: the server has 1 GB RAM and a build there
+      # can run out of memory, hang for 40 minutes and take the live API down.
+      - name: Build the API
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Build the admin panel
+        working-directory: admin
         run: |
           npm ci --no-audit --no-fund
           npm run build
@@ -39,28 +47,25 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
 
-      - name: Copy code to the server
+      - name: Copy code and builds to the server
         run: |
           ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "mkdir -p $APP_DIR"
           rsync -az --delete \
-            --exclude '.git' --exclude 'node_modules' --exclude 'dist' \
+            --exclude '.git' --exclude 'node_modules' \
             --exclude '.env' --exclude '.env.local' --exclude '.env.production' \
-            --exclude 'admin/node_modules' --exclude 'admin/.next' \
+            --exclude 'admin/node_modules' --exclude 'admin/.next/cache' \
             --exclude 'admin/.env' --exclude 'admin/.env.local' --exclude 'admin/.env.production' \
             -e "ssh -i ~/.ssh/deploy_key" \
             ./ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:$APP_DIR/"
 
-      - name: Build and restart on the server
+      - name: Install and restart on the server
         run: |
           ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "APP_DIR=$APP_DIR bash -s" <<'REMOTE'
           set -euo pipefail
-          # The droplet has 1 GB RAM + swap: let builds use swap instead of crashing.
-          export NODE_OPTIONS=--max-old-space-size=1536
 
           cd "$APP_DIR"
           test -f .env || { echo "Missing $APP_DIR/.env on the server"; exit 1; }
           npm ci --no-audit --no-fund
-          npm run build
           if pm2 describe accelfied-api >/dev/null 2>&1; then
             pm2 reload accelfied-api --update-env
           else
@@ -70,7 +75,6 @@ jobs:
           cd "$APP_DIR/admin"
           test -f .env || { echo "Missing $APP_DIR/admin/.env on the server"; exit 1; }
           npm ci --no-audit --no-fund
-          npm run build
           if pm2 describe accelfied-admin >/dev/null 2>&1; then
             pm2 reload accelfied-admin --update-env
           else
@@ -78,4 +82,12 @@ jobs:
           fi
 
           pm2 save
+
+          # Fail the run if the API does not come back.
+          PORT=$( (grep -E '^PORT=' "$APP_DIR/.env" || true) | tail -1 | cut -d= -f2 | tr -d '"\r')
+          for i in $(seq 1 15); do
+            curl -fsS -o /dev/null "http://127.0.0.1:${PORT:-4000}/v1/categories" && exit 0
+            sleep 2
+          done
+          echo "API did not answer after restart"; pm2 logs accelfied-api --lines 40 --nostream; exit 1
           REMOTE
