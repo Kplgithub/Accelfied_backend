@@ -19,6 +19,7 @@ const subscriptionSchema = new Schema(
   { timestamps: true },
 );
 subscriptionSchema.index({ companyId: 1, createdAt: -1 });
+subscriptionSchema.index({ status: 1 });
 
 export interface Subscription {
   _id: Types.ObjectId;
@@ -93,6 +94,7 @@ const invoiceSchema = new Schema(
   { timestamps: true },
 );
 invoiceSchema.index({ companyId: 1, paidAt: -1, _id: -1 });
+invoiceSchema.index({ paidAt: -1, _id: -1 });
 
 export interface Invoice {
   _id: Types.ObjectId;

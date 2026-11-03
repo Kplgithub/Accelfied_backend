@@ -134,3 +134,17 @@ function details() {
     address: '12 MI Road, Jaipur, Rajasthan 302001',
   };
 }
+
+describe('Admin overview and payments', () => {
+  it('counts queues and this month’s revenue, and lists every payment with its company', async () => {
+    expect((await app.inject({ url: '/v1/admin/overview' })).statusCode).toBe(401);
+    const overview = (await app.inject({ url: '/v1/admin/overview', headers: admin })).json();
+    expect(overview.queues).toMatchObject({ companies: 1, verifications: 0 });
+    expect(overview.totals).toMatchObject({ publishedCompanies: 1, verifiedCompanies: 0 });
+    expect(overview.revenue).toEqual({ monthTotal: 141_364, monthTaxable: 119_800, monthInvoices: 2, allTimeTotal: 141_364 });
+
+    const payments = (await app.inject({ url: '/v1/admin/payments?limit=10', headers: admin })).json();
+    expect(payments.total).toBe(2);
+    expect(payments.items[0]).toMatchObject({ number: expect.stringMatching(/00002$/), total: 70_682, company: { name: 'BrightPixel Labs' } });
+  });
+});

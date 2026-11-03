@@ -12,6 +12,7 @@ import { CLAIM_STATUSES } from '../claims/claim.model.js';
 import type { ClaimService } from '../claims/claim.service.js';
 import { VERIFICATION_STATUSES } from '../billing/billing.model.js';
 import type { BillingService } from '../billing/billing.service.js';
+import { AdminInsightsService } from './admin-insights.service.js';
 
 interface AdminDeps {
   apiKey: string;
@@ -40,6 +41,13 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
     if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) throw unauthorized();
   });
 
+  const insights = new AdminInsightsService();
+
+  // Queue sizes, totals and this month's revenue (IST) for the admin home page.
+  app.get('/overview', async () => insights.overview());
+
+  app.get('/payments', { schema: { querystring: z.object(paging) } }, async (request) => insights.payments(request.query.page, request.query.limit));
+
   app.get(
     '/companies',
     { schema: { querystring: z.object({ status: z.enum(COMPANY_STATUSES).default('pending'), ...paging }) } },
@@ -64,7 +72,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
   app.get(
     '/reviews',
     { schema: { querystring: z.object({ status: z.enum(REVIEW_STATUSES).default('pending'), ...paging }) } },
-    async (request) => reviews.listByStatus(request.query.status, request.query.page, request.query.limit),
+    async (request) => insights.withCompanies(await reviews.listByStatus(request.query.status, request.query.page, request.query.limit)),
   );
 
   app.patch(
@@ -89,7 +97,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { apiKe
   app.get(
     '/leads',
     { schema: { querystring: z.object({ status: z.enum(LEAD_STATUSES).default('new'), ...paging }) } },
-    async (request) => leads.listByStatus(request.query.status, request.query.page, request.query.limit),
+    async (request) => insights.withCompanies(await leads.listByStatus(request.query.status, request.query.page, request.query.limit)),
   );
 
   app.get(
