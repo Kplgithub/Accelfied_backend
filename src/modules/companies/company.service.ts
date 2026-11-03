@@ -226,6 +226,22 @@ export class CompanyService {
     if (company) await this.invalidate(company.slug);
   }
 
+  /** The Verified badge follows the paid plan; billing turns it on and off. */
+  async setVerified(companyId: Types.ObjectId, verified: boolean): Promise<void> {
+    const company = await CompanyModel.findOneAndUpdate({ _id: companyId, verified: !verified }, { $set: { verified } }, { projection: { slug: 1 } }).lean<{ slug: string }>();
+    if (company) await this.invalidate(company.slug);
+  }
+
+  async summaryForAdmin(companyId: Types.ObjectId): Promise<{ slug: string; name: string; website: string } | null> {
+    return CompanyModel.findById(companyId, { _id: 0, slug: 1, name: 1, website: 1 }).lean<{ slug: string; name: string; website: string }>();
+  }
+
+  async ownedBasics(ownerId: string): Promise<{ _id: Types.ObjectId; name: string; status: CompanyStatus; verified: boolean } | null> {
+    return CompanyModel.findOne({ ownerId, status: { $ne: 'rejected' } }, { name: 1, status: 1, verified: 1 })
+      .sort({ createdAt: -1 })
+      .lean<{ _id: Types.ObjectId; name: string; status: CompanyStatus; verified: boolean }>();
+  }
+
   async listByStatus(status: CompanyStatus, page: number, limit: number): Promise<Page<Company>> {
     const filter = { status };
     const [rows, total] = await Promise.all([

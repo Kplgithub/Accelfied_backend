@@ -62,6 +62,24 @@ Passwords are hashed with scrypt. After 10 failed logins an email is paused for 
 
 Admin moderation (header `x-admin-key`): `GET /v1/admin/companies|reviews|leads|claims?status=` and `PATCH /v1/admin/companies/:id` (publish, verify), `PATCH /v1/admin/reviews/:id`, `PATCH /v1/admin/claims/:id` (`approved` moves the listing to the claimant).
 
+### Verified plan (Razorpay)
+
+₹599 + 18% GST a month (₹706.82), charged by a Razorpay subscription. The Verified badge turns on only while the subscription is paid **and** an admin has approved the company's verification details, and turns off when payments stop (`halted`, `cancelled`, `completed`, `expired`).
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/v1/me/billing` | Plan, price, subscription, verification and invoices for the signed-in owner's company |
+| POST | `/v1/me/billing/subscribe` | Starts (or reuses an unpaid) subscription. Returns the `subscriptionId` and `keyId` for Razorpay Checkout |
+| POST | `/v1/me/billing/confirm` | `razorpay_payment_id`, `razorpay_subscription_id`, `razorpay_signature` from Checkout. Checks the signature and records the first invoice |
+| POST | `/v1/me/billing/cancel` | Stops renewal at the end of the paid month |
+| POST | `/v1/me/billing/verification` | `legalName`, `gstin` (optional), `registrationNumber`, `pan`, `address`. Only while paying |
+| GET | `/v1/me/billing/invoices/:id` | One GST invoice with seller details |
+| POST | `/v1/webhooks/razorpay` | Razorpay webhook, signed with `RAZORPAY_WEBHOOK_SECRET` |
+
+Admin: `GET /v1/admin/verifications?status=pending` and `PATCH /v1/admin/verifications/:id` (`status: approved|rejected`, `note`).
+
+Invoices are numbered per Indian financial year (`AF/2026-27/00001`). GST is CGST + SGST at 9% each when the buyer's GSTIN is in the seller's state, otherwise IGST at 18%. In the Razorpay dashboard, point a webhook at `<API_URL>/v1/webhooks/razorpay` with the `subscription.*` events.
+
 ## Data rules
 
 - Ratings shown anywhere come only from **published** reviews. A company's `rating` and `rankScore` are recomputed from its reviews every time a review is published or rejected; nothing writes them by hand.

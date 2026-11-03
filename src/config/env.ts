@@ -31,6 +31,18 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   LINKEDIN_CLIENT_ID: z.string().optional(),
   LINKEDIN_CLIENT_SECRET: z.string().optional(),
+  /** Optional. Razorpay for the Verified plan; payments turn on when the key id and secret are set. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** Optional. An existing Razorpay plan; otherwise one is created on first use. */
+  RAZORPAY_PLAN_ID: z.string().optional(),
+  /** Optional. Points at a stand-in server for local testing. */
+  RAZORPAY_API_URL: z.string().url().optional(),
+  /** Seller details printed on GST invoices. */
+  SELLER_LEGAL_NAME: z.string().default('Accelfied'),
+  SELLER_GSTIN: z.string().default(''),
+  SELLER_ADDRESS: z.string().default(''),
   /** Optional. The website's /api/revalidate endpoint and its shared secret. */
   WEBSITE_REVALIDATE_URL: z.string().url().optional(),
   WEBSITE_REVALIDATE_SECRET: z.string().min(16).optional(),
