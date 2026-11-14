@@ -21,6 +21,8 @@ import { ClaimService } from './modules/claims/claim.service.js';
 import { adminApi } from './modules/admin/admin.plugin.js';
 import { blogRoutes } from './modules/blog/blog.routes.js';
 import { BlogService } from './modules/blog/blog.service.js';
+import { blogReadRoutes } from './modules/blog-stats/blog-stats.routes.js';
+import { BlogStatsService } from './modules/blog-stats/blog-stats.service.js';
 import { TeamService } from './modules/team/team.service.js';
 import { ReviewReportService } from './modules/reviews/review-report.service.js';
 import { seoRoutes } from './modules/seo/seo.routes.js';
@@ -47,6 +49,7 @@ export interface Services {
   reviews: ReviewService;
   leads: LeadService;
   blog: BlogService;
+  blogStats: BlogStatsService;
   team: TeamService;
   reports: ReviewReportService;
   site: SiteService;
@@ -64,6 +67,8 @@ export interface ServiceOptions {
   /** Lets tests stand in for Razorpay. */
   razorpayFetch?: typeof fetch;
   seller?: Seller;
+  /** Where background jobs report failures. */
+  log?: (message: string, error: unknown) => void;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
@@ -78,11 +83,12 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const razorpay = options.razorpay ? new RazorpayClient(options.razorpay, options.razorpayFetch) : null;
   const billing = new BillingService(companies, razorpay, options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' }, options.razorpay?.planId);
   const blog = new BlogService(cache, website);
+  const blogStats = new BlogStatsService(options.log);
   const team = new TeamService();
   const reports = new ReviewReportService(reviews);
   const site = new SiteService(cache, website);
   const seo = new SeoService(cache);
-  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, team, reports, site, seo };
+  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, team, reports, site, seo };
 }
 
 export interface BuildOptions {
@@ -139,6 +145,9 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
     return reply.code(500).send({ error: 'INTERNAL', message: 'Something went wrong' });
   });
 
+  // Write buffered blog read counts before the process exits.
+  app.addHook('onClose', async () => services.blogStats.close());
+
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'NOT_FOUND', message: 'Route not found' }));
 
   app.get('/health', { config: { rateLimit: false } }, async (_request, reply) => {
@@ -168,6 +177,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
+      await v1.register(blogReadRoutes, { stats: services.blogStats });
       await v1.register(siteRoutes, { site: services.site });
       await v1.register(seoRoutes, { seo: services.seo });
       await v1.register(adminApi, {
@@ -180,6 +190,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         claims: services.claims,
         billing: services.billing,
         blog: services.blog,
+        blogStats: services.blogStats,
         team: services.team,
         reports: services.reports,
         site: services.site,

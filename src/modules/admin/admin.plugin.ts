@@ -4,6 +4,8 @@ import { unauthorized } from '../../lib/errors.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { BillingService } from '../billing/billing.service.js';
 import type { BlogService } from '../blog/blog.service.js';
+import { adminBlogStatsRoutes } from '../blog-stats/blog-stats.routes.js';
+import type { BlogStatsService } from '../blog-stats/blog-stats.service.js';
 import type { ClaimService } from '../claims/claim.service.js';
 import type { CompanyService } from '../companies/company.service.js';
 import type { LeadService } from '../leads/lead.service.js';
@@ -25,6 +27,7 @@ interface AdminApiDeps {
   claims: ClaimService;
   billing: BillingService;
   blog: BlogService;
+  blogStats: BlogStatsService;
   team: TeamService;
   reports: ReviewReportService;
   site: SiteService;
@@ -61,4 +64,5 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   const { companies, reviews, leads, claims, billing, team, blog, auth, reports, site, categories } = deps;
   await app.register(adminRoutes, { companies, reviews, leads, claims, billing });
   await app.register(adminConsoleRoutes, { console: new AdminConsoleService(), team, blog, auth, reports, site, categories, billing });
+  await app.register(adminBlogStatsRoutes, { stats: deps.blogStats });
 };
