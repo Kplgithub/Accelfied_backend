@@ -19,6 +19,7 @@ const mailer = new LogMailer((message) => logMail(message));
 const app = await buildApp(env, createServices(cache, {
     website,
     mailer,
+    log: (message, error) => logError(message, error),
     websiteUrl: env.WEBSITE_URL,
     oauthClients: {
       ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
