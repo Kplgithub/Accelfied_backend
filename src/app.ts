@@ -31,6 +31,8 @@ import { TeamService } from './modules/team/team.service.js';
 import { ReviewReportService } from './modules/reviews/review-report.service.js';
 import { seoRoutes } from './modules/seo/seo.routes.js';
 import { SeoService } from './modules/seo/seo.service.js';
+import { seoStatesRoutes } from './modules/seo-states/seo-states.routes.js';
+import { SeoStatesService } from './modules/seo-states/seo-states.service.js';
 import { siteRoutes } from './modules/site/site.routes.js';
 import { SiteService } from './modules/site/site.service.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
@@ -71,6 +73,7 @@ export interface Services {
   reports: ReviewReportService;
   site: SiteService;
   seo: SeoService;
+  seoStates: SeoStatesService;
   notify: NotificationService;
   messages: MessageService;
   shortlist: ShortlistService;
@@ -119,12 +122,13 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const reports = new ReviewReportService(reviews);
   const site = new SiteService(cache, website);
   const seo = new SeoService(cache);
+  const seoStates = new SeoStatesService(cache);
   const shortlist = new ShortlistService();
   const uploads = new UploadService(options.storage ?? new MemoryStorage());
   const companyStats = new CompanyStatsService(options.log);
   return {
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
-    notify, messages, shortlist, uploads, companyStats, invites,
+    notify, messages, shortlist, uploads, companyStats, invites, seoStates,
   };
 }
 
@@ -236,6 +240,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(blogImageRoutes, { images: services.blogImages });
       await v1.register(siteRoutes, { site: services.site });
       await v1.register(seoRoutes, { seo: services.seo });
+      await v1.register(seoStatesRoutes, { states: services.seoStates });
       await v1.register(messageRoutes, { messages: services.messages, auth: services.auth });
       await v1.register(shortlistRoutes, { shortlist: services.shortlist, auth: services.auth });
       await v1.register(uploadRoutes, { uploads: services.uploads, auth: services.auth });
