@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { formatCount, formatPaise } from '@/lib/format';
+import { formatCount, formatCents } from '@/lib/format';
 
 export interface Point {
   bucket: string;
@@ -29,17 +29,17 @@ function niceMax(value: number): number {
  * One series over time: bars for counts, an area for money. Single hue, recessive grid,
  * a hover tooltip on every bucket and a table for screen readers.
  */
-export function TrendChart({ label, points, unit = 'count', kind = 'bar', wide = false }: { label: string; points: Point[]; unit?: 'count' | 'paise'; kind?: 'bar' | 'area'; wide?: boolean }) {
+export function TrendChart({ label, points, unit = 'count', kind = 'bar', wide = false }: { label: string; points: Point[]; unit?: 'count' | 'cents'; kind?: 'bar' | 'area'; wide?: boolean }) {
   const id = useId();
   // The drawing is sized close to its real width so axis text stays readable.
   const W = wide ? 960 : 480;
   const H = wide ? 240 : 190;
-  const format = unit === 'paise' ? (value: number) => formatPaise(value).replace(/\.00$/, '') : formatCount;
+  const format = unit === 'cents' ? (value: number) => formatCents(value).replace(/\.00$/, '') : formatCount;
   const [hover, setHover] = useState<number | null>(null);
   const max = useMemo(() => {
     const top = Math.max(0, ...points.map((point) => point.value));
-    // Money ticks land on whole rupees.
-    return unit === 'paise' ? niceMax(top / 100) * 100 : niceMax(top);
+    // Money ticks land on whole dollars.
+    return unit === 'cents' ? niceMax(top / 100) * 100 : niceMax(top);
   }, [points, unit]);
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;

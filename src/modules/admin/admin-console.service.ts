@@ -21,7 +21,7 @@ export type ExportType = (typeof EXPORT_TYPES)[number];
 export interface Series {
   key: string;
   label: string;
-  unit: 'count' | 'paise';
+  unit: 'count' | 'cents';
   points: Array<{ bucket: string; value: number }>;
   total: number;
 }
@@ -161,7 +161,7 @@ export class AdminConsoleService {
         series('companies', 'New listings', companies),
         series('reviews', 'Reviews sent', reviews),
         series('leads', 'Client briefs', leads),
-        series('revenue', 'Revenue', revenue, 'paise'),
+        series('revenue', 'Revenue', revenue, 'cents'),
       ],
       breakdowns: {
         leadServices: leadServices.map((row) => ({ label: row._id || 'Other', value: row.value })),
@@ -212,7 +212,7 @@ const str = (row: Row, path: string) => {
   return value === undefined || value === null ? '' : value instanceof Date ? value.toISOString() : String(value);
 };
 const num = (row: Row, path: string) => Number(get(row, path) ?? 0);
-const rupees = (row: Row, path: string) => Math.round(num(row, path)) / 100;
+const money = (row: Row, path: string) => Math.round(num(row, path)) / 100;
 
 const EXPORTS: Record<ExportType, ExportSpec> = {
   users: {
@@ -254,8 +254,8 @@ const EXPORTS: Record<ExportType, ExportSpec> = {
     model: () => InvoiceModel,
     dateField: 'paidAt',
     withCompany: true,
-    columns: [['paidAt', 'Paid on'], ['number', 'Invoice no.'], ['company', 'Company'], ['billedTo', 'Billed to'], ['gstin', 'Buyer GSTIN'], ['taxable', 'Taxable (INR)'], ['cgst', 'CGST (INR)'], ['sgst', 'SGST (INR)'], ['igst', 'IGST (INR)'], ['total', 'Total (INR)'], ['payment', 'Razorpay payment']],
-    row: (r, company) => ({ paidAt: str(r, 'paidAt'), number: str(r, 'number'), company, billedTo: str(r, 'billedTo.name'), gstin: str(r, 'billedTo.gstin'), taxable: rupees(r, 'taxable'), cgst: rupees(r, 'cgst'), sgst: rupees(r, 'sgst'), igst: rupees(r, 'igst'), total: rupees(r, 'total'), payment: str(r, 'razorpayPaymentId') }),
+    columns: [['paidAt', 'Paid on'], ['number', 'Invoice no.'], ['company', 'Company'], ['billedTo', 'Billed to'], ['gstin', 'Buyer GSTIN'], ['taxable', 'Taxable (USD)'], ['cgst', 'CGST (USD)'], ['sgst', 'SGST (USD)'], ['igst', 'IGST (USD)'], ['total', 'Total (USD)'], ['payment', 'Razorpay payment']],
+    row: (r, company) => ({ paidAt: str(r, 'paidAt'), number: str(r, 'number'), company, billedTo: str(r, 'billedTo.name'), gstin: str(r, 'billedTo.gstin'), taxable: money(r, 'taxable'), cgst: money(r, 'cgst'), sgst: money(r, 'sgst'), igst: money(r, 'igst'), total: money(r, 'total'), payment: str(r, 'razorpayPaymentId') }),
   },
   verifications: {
     title: 'Verified checks',

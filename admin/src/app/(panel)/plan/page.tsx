@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Card, Detail, PageHeader } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
-import { formatPaise } from '@/lib/format';
+import { formatCents } from '@/lib/format';
 import type { BillingSettings } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Plan and Razorpay' };
@@ -23,13 +23,16 @@ export default async function PlanPage() {
         <Card>
           <h2 className="font-display text-lg font-semibold">{plan.name}</h2>
           <dl className="mt-4 grid grid-cols-3 gap-4">
-            <Detail label="Price">{formatPaise(plan.taxable)}</Detail>
-            <Detail label={`GST ${Math.round(plan.gstRate * 100)}%`}>{formatPaise(plan.gst)}</Detail>
+            <Detail label="Before GST">{formatCents(plan.taxable)}</Detail>
+            <Detail label={`GST ${Math.round(plan.gstRate * 100)}%`}>{formatCents(plan.gst)}</Detail>
             <Detail label="Charged monthly">
-              <span className="font-semibold">{formatPaise(plan.total)}</span>
+              <span className="font-semibold">{formatCents(plan.total)}</span>
             </Detail>
           </dl>
-          <p className="mt-4 text-xs text-ink-faint">The price is set in the API code so every invoice matches. Ask a developer to change it.</p>
+          <p className="mt-4 text-xs text-ink-faint">
+            Companies pay {formatCents(plan.total)} a month, GST included. Charging in US dollars needs International Payments switched on in your Razorpay
+            dashboard. The price is set in the API code so every invoice matches. Ask a developer to change it.
+          </p>
         </Card>
 
         <Card>

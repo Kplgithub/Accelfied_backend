@@ -114,7 +114,7 @@ export interface Analytics {
   days: number;
   grain: 'day' | 'month';
   from: string;
-  series: Array<{ key: 'users' | 'companies' | 'reviews' | 'leads' | 'revenue'; label: string; unit: 'count' | 'paise'; points: Array<{ bucket: string; value: number }>; total: number }>;
+  series: Array<{ key: 'users' | 'companies' | 'reviews' | 'leads' | 'revenue'; label: string; unit: 'count' | 'cents'; points: Array<{ bucket: string; value: number }>; total: number }>;
   breakdowns: Record<'leadServices' | 'countries' | 'ratings' | 'accountTypes', Array<{ label: string; value: number }>>;
 }
 
