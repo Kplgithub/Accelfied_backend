@@ -69,7 +69,7 @@ describe('Yearly Verified plan', () => {
     await pay(headers, again.subscriptionId, 5_900);
     const overview = (await app.inject({ url: '/v1/me/billing', headers })).json();
     expect(overview.subscription).toMatchObject({ status: 'active', interval: 'yearly' });
-    expect(overview.invoices[0]).toMatchObject({ total: 5_900, description: 'Accelfied Verified, yearly plan' });
+    expect(overview.invoices[0]).toMatchObject({ total: 5_900, description: 'Verified plan, yearly' });
     const invoice = (await app.inject({ url: `/v1/me/billing/invoices/${overview.invoices[0].id}`, headers })).json().invoice;
     expect(invoice).toMatchObject({ taxable: 5_000, igst: 900, total: 5_900 });
 

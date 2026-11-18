@@ -18,7 +18,7 @@ const TOPICS: Record<ContactMessage['topic'], string> = {
   general: 'General question',
   reviews: 'A review',
   listing: 'Company listing',
-  verified: 'Accelfied Verified',
+  verified: 'Verified plan',
   billing: 'Billing or refund',
   partnership: 'Partnership',
   press: 'Press',
