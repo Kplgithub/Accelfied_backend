@@ -8,7 +8,7 @@ name: Publish blog posts
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['content/blog/posts/**']
+    paths: ['content/blog/posts/**', 'scripts/publish-blog.mjs', '.github/workflows/publish-blog.yml']
 
 concurrency:
   group: publish-blog
