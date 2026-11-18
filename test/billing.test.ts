@@ -45,8 +45,8 @@ describe('Verified plan', () => {
     const overview = await billing(headers);
     expect(overview.enabled).toBe(true);
     expect(overview.keyId).toBe('rzp_test_key');
-    expect(overview.plan).toEqual({ name: 'Accelfied Verified', taxable: 5_000, gst: 900, total: 5_900, gstRate: 0.18, currency: 'USD', interval: 'monthly' });
-    expect(overview.plans.yearly).toEqual({ name: 'Accelfied Verified', taxable: 50_000, gst: 9_000, total: 59_000, gstRate: 0.18, currency: 'USD', interval: 'yearly' });
+    expect(overview.plan).toEqual({ name: 'Accelfied Verified', taxable: 508, gst: 92, total: 600, gstRate: 0.18, currency: 'USD', interval: 'monthly' });
+    expect(overview.plans.yearly).toEqual({ name: 'Accelfied Verified', taxable: 5_000, gst: 900, total: 5_900, gstRate: 0.18, currency: 'USD', interval: 'yearly' });
     expect(overview.subscription).toBeNull();
   });
 
@@ -61,7 +61,7 @@ describe('Verified plan', () => {
     const started = await app.inject({ method: 'POST', url: '/v1/me/billing/subscribe', headers });
     expect(started.statusCode).toBe(200);
     const { subscriptionId } = started.json<{ subscriptionId: string }>();
-    expect(razorpay.plans).toEqual([expect.objectContaining({ amount: 5_900, currency: 'USD' })]);
+    expect(razorpay.plans).toEqual([expect.objectContaining({ amount: 600, currency: 'USD' })]);
     // Pressing the button again reuses the unpaid subscription.
     expect((await app.inject({ method: 'POST', url: '/v1/me/billing/subscribe', headers })).json().subscriptionId).toBe(subscriptionId);
 
@@ -69,7 +69,7 @@ describe('Verified plan', () => {
     const early = await app.inject({ method: 'POST', url: '/v1/me/billing/verification', headers, payload: details() });
     expect(early.statusCode).toBe(409);
 
-    const first = razorpay.charge(subscriptionId, 5_900);
+    const first = razorpay.charge(subscriptionId, 600);
     const forged = await app.inject({ method: 'POST', url: '/v1/me/billing/confirm', headers, payload: { ...first.checkout, razorpay_signature: 'bad' } });
     expect(forged.statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/v1/me/billing/confirm', headers, payload: first.checkout })).statusCode).toBe(204);
@@ -86,7 +86,7 @@ describe('Verified plan', () => {
     expect((await billing(headers)).invoices).toHaveLength(1);
 
     const invoice = (await app.inject({ url: `/v1/me/billing/invoices/${overview.invoices[0].id}`, headers })).json().invoice;
-    expect(invoice).toMatchObject({ taxable: 5_000, igst: 900, cgst: 0, sgst: 0, total: 5_900, currency: 'USD' });
+    expect(invoice).toMatchObject({ taxable: 508, igst: 92, cgst: 0, sgst: 0, total: 600, currency: 'USD' });
     expect(invoice.seller.gstin).toBe('08AAACA1234A1Z5');
     const stranger = await asUser(app, 'stranger@billing.example.com', 'provider');
     expect((await app.inject({ url: `/v1/me/billing/invoices/${overview.invoices[0].id}`, headers: stranger })).statusCode).toBe(404);
@@ -103,12 +103,12 @@ describe('Verified plan', () => {
     expect(await verified(slug)).toBe(true);
 
     // Next month: same state as the seller, so CGST and SGST.
-    const second = razorpay.charge(subscriptionId, 5_900);
+    const second = razorpay.charge(subscriptionId, 600);
     expect((await webhook(razorpay.webhook('subscription.charged', subscriptionId, second.payment))).statusCode).toBe(200);
     overview = await billing(headers);
     expect(overview.invoices).toHaveLength(2);
     const latest = (await app.inject({ url: `/v1/me/billing/invoices/${overview.invoices[0].id}`, headers })).json().invoice;
-    expect(latest).toMatchObject({ number: expect.stringMatching(/00002$/), cgst: 450, sgst: 450, igst: 0, billedTo: { gstin: '08ABCDE1234F1Z5' } });
+    expect(latest).toMatchObject({ number: expect.stringMatching(/00002$/), cgst: 46, sgst: 46, igst: 0, billedTo: { gstin: '08ABCDE1234F1Z5' } });
 
     const unsigned = await app.inject({
       method: 'POST',
@@ -142,10 +142,10 @@ describe('Admin overview and payments', () => {
     const overview = (await app.inject({ url: '/v1/admin/overview', headers: admin })).json();
     expect(overview.queues).toMatchObject({ companies: 1, verifications: 0 });
     expect(overview.totals).toMatchObject({ publishedCompanies: 1, verifiedCompanies: 0 });
-    expect(overview.revenue).toEqual({ monthTotal: 11_800, monthTaxable: 10_000, monthInvoices: 2, allTimeTotal: 11_800 });
+    expect(overview.revenue).toEqual({ monthTotal: 1_200, monthTaxable: 1_016, monthInvoices: 2, allTimeTotal: 1_200 });
 
     const payments = (await app.inject({ url: '/v1/admin/payments?limit=10', headers: admin })).json();
     expect(payments.total).toBe(2);
-    expect(payments.items[0]).toMatchObject({ number: expect.stringMatching(/00002$/), total: 5_900, company: { name: 'BrightPixel Labs' } });
+    expect(payments.items[0]).toMatchObject({ number: expect.stringMatching(/00002$/), total: 600, company: { name: 'BrightPixel Labs' } });
   });
 });

@@ -50,33 +50,33 @@ const sponsoredInPune = async () =>
   (await app.inject({ url: '/v1/sponsored?service=web-development&country=IN&city=pune' })).json<{ items: Array<{ slug: string }> }>().items.map((c) => c.slug);
 
 describe('Yearly Verified plan', () => {
-  it('charges $590 a year on its own Razorpay plan and invoices it as yearly', async () => {
+  it('charges $59 a year on its own Razorpay plan and invoices it as yearly', async () => {
     const { headers } = await liveCompany('Yearly Works');
     const yearly = await app.inject({ method: 'POST', url: '/v1/me/billing/subscribe', headers, payload: { interval: 'yearly' } });
     expect(yearly.statusCode).toBe(200);
-    expect(razorpay.plans.at(-1)).toMatchObject({ amount: 59_000, currency: 'USD', period: 'yearly' });
+    expect(razorpay.plans.at(-1)).toMatchObject({ amount: 5_900, currency: 'USD', period: 'yearly' });
     const { subscriptionId } = yearly.json<{ subscriptionId: string }>();
     expect(razorpay.subscriptions.get(subscriptionId)?.total_count).toBe(10);
 
     // Switching to monthly before paying starts a new subscription; switching back starts another.
     const monthly = (await app.inject({ method: 'POST', url: '/v1/me/billing/subscribe', headers, payload: { interval: 'monthly' } })).json();
     expect(monthly.subscriptionId).not.toBe(subscriptionId);
-    expect(razorpay.plans.at(-1)).toMatchObject({ amount: 5_900, period: 'monthly' });
+    expect(razorpay.plans.at(-1)).toMatchObject({ amount: 600, period: 'monthly' });
     const again = (await app.inject({ method: 'POST', url: '/v1/me/billing/subscribe', headers, payload: { interval: 'yearly' } })).json();
     // The yearly Razorpay plan is made once and reused.
     expect(razorpay.plans.filter((plan) => plan.period === 'yearly')).toHaveLength(1);
 
-    await pay(headers, again.subscriptionId, 59_000);
+    await pay(headers, again.subscriptionId, 5_900);
     const overview = (await app.inject({ url: '/v1/me/billing', headers })).json();
     expect(overview.subscription).toMatchObject({ status: 'active', interval: 'yearly' });
-    expect(overview.invoices[0]).toMatchObject({ total: 59_000, description: 'Accelfied Verified, yearly plan' });
+    expect(overview.invoices[0]).toMatchObject({ total: 5_900, description: 'Accelfied Verified, yearly plan' });
     const invoice = (await app.inject({ url: `/v1/me/billing/invoices/${overview.invoices[0].id}`, headers })).json().invoice;
-    expect(invoice).toMatchObject({ taxable: 50_000, igst: 9_000, total: 59_000 });
+    expect(invoice).toMatchObject({ taxable: 5_000, igst: 900, total: 5_900 });
 
     const settings = (await app.inject({ url: '/v1/admin/settings/billing', headers: admin })).json();
     expect(settings.plans.map((plan: { key: string; total: number }) => [plan.key, plan.total])).toEqual([
-      ['verified-monthly', 5_900],
-      ['verified-yearly', 59_000],
+      ['verified-monthly', 600],
+      ['verified-yearly', 5_900],
       ['sponsor-monthly', 2_900],
     ]);
   });
