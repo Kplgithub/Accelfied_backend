@@ -63,7 +63,7 @@ export class ReviewInviteService {
       { companyId: company._id, email: body.email },
       {
         $set: { name: body.name, note: body.note, tokenHash: hash, sentAt: new Date() },
-        $inc: { sendCount: existing ? 1 : 0 },
+        $inc: { sendCount: 1 },
         $setOnInsert: { companyId: company._id, email: body.email, status: 'sent' },
       },
       { upsert: true, returnDocument: 'after' },

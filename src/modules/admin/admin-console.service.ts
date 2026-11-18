@@ -43,7 +43,7 @@ export class AdminConsoleService {
     }
     const filtered = Object.keys(query).length > 0;
     const [rows, total] = await Promise.all([
-      UserModel.find(query, { identities: 1, email: 1, firstName: 1, lastName: 1, accountType: 1, status: 1, lastLoginAt: 1, createdAt: 1, passwordHash: 1 }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean<User[]>(),
+      UserModel.find(query, { identities: 1, email: 1, firstName: 1, lastName: 1, accountType: 1, status: 1, lastLoginAt: 1, emailVerifiedAt: 1, createdAt: 1, passwordHash: 1 }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean<User[]>(),
       filtered ? UserModel.countDocuments(query).maxTimeMS(5_000) : UserModel.estimatedDocumentCount(),
     ]);
     return toPage(rows.map(toAdminUser), total, page, limit);
@@ -309,6 +309,7 @@ function toAdminUser(row: User) {
     // The hash itself never leaves this function.
     signIn: [...(row.passwordHash ? ['email'] : []), ...(row.identities ?? []).map((identity) => identity.provider)],
     lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
+    emailVerified: Boolean(row.emailVerifiedAt),
     createdAt: row.createdAt.toISOString(),
   };
 }

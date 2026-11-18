@@ -234,6 +234,7 @@ describe('review invites', () => {
       payload: { name: 'Meera Shah', email: 'Meera@Litware.example.com', note: 'Thanks for the great project!' },
     });
     expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ invite: { sendCount: 1, status: 'sent' } });
     const mail = mailTo('meera@litware.example.com', 'Tailwind Traders asked for your review')[0];
     expect(mail?.text).toContain('Thanks for the great project!');
     token = tokenIn(mail, /invite=(\S+)/);

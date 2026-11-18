@@ -140,6 +140,13 @@ export async function saveSiteSettings(_prev: ActionState, form: FormData): Prom
   const body = {
     announcement: { active: flag(form, 'announcementActive'), text: text(form, 'announcementText', 160), linkLabel: text(form, 'announcementLabel', 40), href: text(form, 'announcementHref', 300) },
     contact: { email: text(form, 'contactEmail', 200), phone: text(form, 'contactPhone', 40), address: text(form, 'contactAddress', 300) },
+    legal: {
+      companyName: text(form, 'legalCompanyName', 160),
+      grievanceOfficer: text(form, 'legalOfficer', 120),
+      grievanceEmail: text(form, 'legalOfficerEmail', 200),
+      jurisdictionCity: text(form, 'legalCity', 80),
+      updatedOn: text(form, 'legalUpdatedOn', 10),
+    },
     seo: Object.fromEntries(SEO_PAGES.map((page) => [page, { title: text(form, `seo.${page}.title`, 70), description: text(form, `seo.${page}.description`, 170) }])),
   };
   if (body.announcement.active && !body.announcement.text) return { error: 'Write the announcement text, or turn the bar off.' };
@@ -153,4 +160,13 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
+}
+
+// ---- Contact messages ----
+
+export async function setContactStatus(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const id = text(form, 'id', 24);
+  const status = text(form, 'status', 10);
+  if (!OBJECT_ID.test(id) || (status !== 'new' && status !== 'done')) return { error: 'This action is not allowed.' };
+  return run('leads', (admin) => adminSend('PATCH', `/contact-messages/${id}`, { status }, admin.email));
 }

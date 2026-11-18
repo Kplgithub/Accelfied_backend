@@ -14,7 +14,7 @@ const reviewInviteSchema = new Schema(
     tokenHash: { type: String, required: true, unique: true },
     status: { type: String, enum: INVITE_STATUSES, default: 'sent' },
     sentAt: { type: Date, required: true },
-    sendCount: { type: Number, default: 1 },
+    sendCount: { type: Number, default: 0 },
     reviewId: { type: Schema.Types.ObjectId, ref: 'Review' },
   },
   { timestamps: true },

@@ -20,6 +20,7 @@ export default async function SettingsPage() {
   await requirePermission('settings');
   const settings = await adminGet<SiteSettings>('/settings/site');
   const { announcement, contact, seo } = settings;
+  const legal = settings.legal ?? { companyName: '', grievanceOfficer: '', grievanceEmail: '', jurisdictionCity: '', updatedOn: '' };
 
   return (
     <>
@@ -46,7 +47,7 @@ export default async function SettingsPage() {
 
         <Card>
           <h2 className="font-display text-lg font-semibold">Contact details</h2>
-          <p className="mt-1 text-sm text-ink-faint">Shown in the website footer.</p>
+          <p className="mt-1 text-sm text-ink-faint">Shown in the website footer, on the contact page and in the privacy, terms and refund pages.</p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Field label="Email">
               <input name="contactEmail" type="email" defaultValue={contact.email} maxLength={200} className={inputClass} />
@@ -56,6 +57,30 @@ export default async function SettingsPage() {
             </Field>
             <Field label="Address" className="sm:col-span-2">
               <textarea name="contactAddress" defaultValue={contact.address} rows={2} maxLength={300} className={inputClass} />
+            </Field>
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="font-display text-lg font-semibold">Legal pages</h2>
+          <p className="mt-1 text-sm text-ink-faint">
+            Business details printed on /privacy, /terms and /refund-policy. Indian IT rules ask for a named Grievance Officer with an email.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Registered business name" className="sm:col-span-2" hint="As on your GST or company registration">
+              <input name="legalCompanyName" defaultValue={legal.companyName} maxLength={160} className={inputClass} />
+            </Field>
+            <Field label="Grievance Officer name">
+              <input name="legalOfficer" defaultValue={legal.grievanceOfficer} maxLength={120} className={inputClass} />
+            </Field>
+            <Field label="Grievance Officer email">
+              <input name="legalOfficerEmail" type="email" defaultValue={legal.grievanceEmail} maxLength={200} className={inputClass} />
+            </Field>
+            <Field label="City for legal disputes" hint="For example: Jaipur, Rajasthan">
+              <input name="legalCity" defaultValue={legal.jurisdictionCity} maxLength={80} className={inputClass} />
+            </Field>
+            <Field label="Policies last updated">
+              <input name="legalUpdatedOn" type="date" defaultValue={legal.updatedOn} className={inputClass} />
             </Field>
           </div>
         </Card>
