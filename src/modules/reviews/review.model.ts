@@ -48,6 +48,8 @@ const reviewSchema = new Schema(
     /** Set by a moderator once the reviewer's identity and project were confirmed. */
     verified: { type: Boolean, default: false },
     moderationNote: { type: String, default: '' },
+    /** The company emailed this reviewer an invite from its dashboard. Helps moderators. */
+    invited: { type: Boolean, default: false },
     publishedAt: { type: Date },
     ipHash: { type: String, default: '' },
   },
@@ -99,6 +101,7 @@ export interface Review {
   status: ReviewStatus;
   verified: boolean;
   moderationNote: string;
+  invited?: boolean;
   publishedAt?: Date | null;
   ipHash: string;
   createdAt: Date;

@@ -2,7 +2,7 @@ import type { Permission } from './permissions';
 
 export type IconName =
   | 'overview' | 'analytics' | 'listings' | 'reviews' | 'flag' | 'claims' | 'verified' | 'users' | 'companies' | 'briefs'
-  | 'payments' | 'plan' | 'blog' | 'services' | 'featured' | 'settings' | 'team' | 'activity' | 'reports' | 'growth';
+  | 'payments' | 'plan' | 'blog' | 'services' | 'featured' | 'settings' | 'team' | 'activity' | 'reports' | 'mail' | 'growth';
 
 export interface NavItem {
   href: string;
@@ -38,6 +38,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
       { href: '/directory', label: 'All companies', icon: 'companies', permission: 'companies' },
       { href: '/users', label: 'Users', icon: 'users', permission: 'users' },
       { href: '/leads', label: 'Client briefs', icon: 'briefs', permission: 'leads', count: 'leads' },
+      { href: '/messages', label: 'Contact messages', icon: 'mail', permission: 'leads' },
     ],
   },
   {

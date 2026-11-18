@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  BadgeCheck, BarChart3, Building2, CreditCard, FileBarChart, Flag, Inbox, LayoutDashboard, ListTree, MessageSquareQuote,
+  BadgeCheck, BarChart3, Building2, CreditCard, FileBarChart, Flag, Inbox, LayoutDashboard, ListTree, Mail, MessageSquareQuote,
   Newspaper, Receipt, ScrollText, Settings, ShieldCheck, Sparkles, Store, TrendingUp, UserCog, Users,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -29,6 +29,7 @@ const ICONS: Record<IconName, typeof LayoutDashboard> = {
   activity: ScrollText,
   reports: FileBarChart,
   growth: TrendingUp,
+  mail: Mail,
 };
 
 export function NavLink({ href, label, icon, count, onNavigate }: { href: string; label: string; icon: IconName; count?: number; onNavigate?: () => void }) {

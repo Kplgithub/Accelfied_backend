@@ -5,7 +5,7 @@ import { TrendChart } from '@/components/trend-chart';
 import { Card, PageHeader } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
-import { formatCount, formatPaise } from '@/lib/format';
+import { formatCount, formatCents } from '@/lib/format';
 import type { Analytics } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Charts' };
@@ -57,7 +57,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         {data.series.map((series) => (
           <div key={series.key} className="rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
             <dt className="text-sm text-ink-soft">{series.label}</dt>
-            <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{series.unit === 'paise' ? formatPaise(series.total) : formatCount(series.total)}</dd>
+            <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{series.unit === 'cents' ? formatCents(series.total) : formatCount(series.total)}</dd>
           </div>
         ))}
       </dl>
@@ -65,7 +65,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
       {revenue && (
         <Card className="mt-6">
           <ChartTitle title="Verified plan revenue" note="Collected with GST, by payment date" />
-          <TrendChart label="Verified plan revenue" points={revenue.points} unit="paise" kind="area" wide />
+          <TrendChart label="Verified plan revenue" points={revenue.points} unit="cents" kind="area" wide />
         </Card>
       )}
 

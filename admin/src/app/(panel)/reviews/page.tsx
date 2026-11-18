@@ -58,6 +58,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<'/reviews'
                     <Detail label="Reviewer">
                       {review.reviewer.name}
                       {review.reviewer.anonymous ? ' (shown as anonymous)' : ''}
+                      {review.invited && <span className="mt-1 block text-xs text-ink-faint">Invited by the company by email</span>}
                     </Detail>
                     <Detail label="Role">
                       {review.reviewer.jobTitle}, {review.reviewer.companyName}

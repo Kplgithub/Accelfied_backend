@@ -46,6 +46,7 @@ export default async function UserPage({ params }: PageProps<'/users/[id]'>) {
               <Pill tone={user.status}>{user.status === 'active' ? 'Active' : 'Suspended'}</Pill>
             </Detail>
             <Detail label="Account type">{user.accountType === 'provider' ? 'Company (agency or vendor)' : 'Client'}</Detail>
+            <Detail label="Email">{user.emailVerified ? 'Confirmed' : 'Not confirmed yet'}</Detail>
             <Detail label="Signs in with">{user.signIn.map((item) => SIGN_IN[item] ?? item).join(', ') || 'None'}</Detail>
             <Detail label="Joined">{formatDateTime(user.createdAt)}</Detail>
             <Detail label="Last login">{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Never'}</Detail>

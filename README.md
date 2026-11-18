@@ -60,9 +60,32 @@ Signed-in requests send `Authorization: Bearer <token>`. The token comes from re
 | GET | `/v1/me/company/reviews`, `/v1/me/company/leads` | Reviews and quote requests the listing received |
 | GET | `/v1/me/reviews`, `/v1/me/leads` | Reviews and quote requests this account sent |
 
-Passwords are hashed with scrypt. After 10 failed logins an email is paused for 15 minutes. Emails go to the log until an email provider is chosen (`src/lib/mailer.ts`).
+Passwords are hashed with scrypt. After 10 failed logins an email is paused for 15 minutes. Emails are sent through SMTP when `MAIL_DRIVER=smtp`; otherwise they are written to the log (`src/lib/mailer.ts`).
 
 Admin moderation (header `x-admin-key`): `GET /v1/admin/companies|reviews|leads|claims?status=` and `PATCH /v1/admin/companies/:id` (publish, verify), `PATCH /v1/admin/reviews/:id`, `PATCH /v1/admin/claims/:id` (`approved` moves the listing to the claimant).
+
+### Email, messages and company tools
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| POST | `/v1/auth/verify-email` | `token` from the confirmation email sent on sign up |
+| POST | `/v1/auth/resend-verification` | Signed in. Sends a new confirmation link (once a minute) |
+| POST | `/v1/claims/confirm` | `token` from the email sent to the claimant's work email. Moves the claim to our team |
+| GET | `/v1/me/conversations?as=client\|company` | Inbox for either side |
+| GET | `/v1/me/conversations/unread` | Unread counts per side |
+| POST | `/v1/me/conversations` | Client writes to a company (`companySlug`, `body`). Reuses their conversation |
+| GET | `/v1/me/conversations/:id` | Messages, newest 50 (`before` pages back). Marks them read |
+| POST | `/v1/me/conversations/:id/messages` | Reply (`body`) |
+| GET, PUT, DELETE | `/v1/me/shortlist[/:slug]`, `/v1/me/shortlist/slugs` | Saved companies |
+| POST, DELETE | `/v1/me/company/team[/:id]` | Team members on the profile. `PATCH /v1/me/company` also takes `socials` |
+| POST | `/v1/me/uploads?kind=logo\|portfolio\|team` | Multipart `file`. Re-encoded to WebP and resized. Returns `url` |
+| POST | `/v1/track` | Public. Browser events: list `impressions` (with position), profile `view`, `website` click |
+| GET | `/v1/me/company/analytics?days=7\|30\|90` | Totals, IST daily series and per page position for the owner's company |
+| GET, POST | `/v1/me/company/review-invites` | Company emails past clients a review link (30 a day; reminder after 7 days, 3 emails at most) |
+| GET | `/v1/review-invites/:token` | Public. Who an invite link is for |
+| POST | `/v1/contact` | Public contact form. Admin: `GET/PATCH /v1/admin/contact-messages` |
+
+Emails (password reset, email confirmation, claim confirmation, listing approved or rejected, review published, new review, new brief, new message, review invite, contact form) go through a background queue with three tries. `MAIL_DRIVER=smtp` turns real sending on; see `.env.example`.
 
 ### Verified plan (Razorpay)
 

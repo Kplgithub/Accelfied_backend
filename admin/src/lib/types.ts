@@ -44,6 +44,8 @@ export interface AdminReview {
   project: { title: string; serviceSlug: string; budget: string; startedOn?: string; endedOn?: string };
   ratings: { overall: number; quality: number; schedule: number; cost: number; willingToRefer: number };
   content: { background: string; challenge: string; solution: string; results: string };
+  /** The company invited this reviewer by email from its dashboard. */
+  invited?: boolean;
   status: 'pending' | 'published' | 'rejected';
   verified?: boolean;
   createdAt: string;
@@ -114,7 +116,7 @@ export interface Analytics {
   days: number;
   grain: 'day' | 'month';
   from: string;
-  series: Array<{ key: 'users' | 'companies' | 'reviews' | 'leads' | 'revenue'; label: string; unit: 'count' | 'paise'; points: Array<{ bucket: string; value: number }>; total: number }>;
+  series: Array<{ key: 'users' | 'companies' | 'reviews' | 'leads' | 'revenue'; label: string; unit: 'count' | 'cents'; points: Array<{ bucket: string; value: number }>; total: number }>;
   breakdowns: Record<'leadServices' | 'countries' | 'ratings' | 'accountTypes', Array<{ label: string; value: number }>>;
 }
 
@@ -128,6 +130,7 @@ export interface AdminUser {
   /** "email", "google", "linkedin". */
   signIn: string[];
   lastLoginAt: string | null;
+  emailVerified: boolean;
   createdAt: string;
 }
 
@@ -239,6 +242,7 @@ export interface FeaturedCompany {
 export interface SiteSettings {
   announcement: { active: boolean; text: string; linkLabel: string; href: string };
   contact: { email: string; phone: string; address: string };
+  legal: { companyName: string; grievanceOfficer: string; grievanceEmail: string; jurisdictionCity: string; updatedOn: string };
   seo: Record<'home' | 'services' | 'agencies' | 'blog' | 'getVerified', { title: string; description: string }>;
 }
 
@@ -270,4 +274,16 @@ export interface ExportPage {
   columns: Array<{ key: string; label: string }>;
   rows: Array<Record<string, string | number | boolean | null>>;
   next: string | null;
+}
+
+export interface ContactMessage {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  company: string;
+  topic: 'general' | 'reviews' | 'listing' | 'verified' | 'billing' | 'partnership' | 'press' | 'other';
+  message: string;
+  status: 'new' | 'done';
+  createdAt: string;
 }

@@ -54,6 +54,16 @@ const ratingSchema = new Schema(
   { _id: false },
 );
 
+const teamMemberSchema = new Schema(
+  {
+    name: { type: String, required: true },
+    role: { type: String, default: '' },
+    photoUrl: { type: String, default: '' },
+    linkedinUrl: { type: String, default: '' },
+  },
+  { _id: true },
+);
+
 const companySchema = new Schema(
   {
     slug: { type: String, required: true, unique: true },
@@ -72,6 +82,16 @@ const companySchema = new Schema(
     industries: { type: [String], default: [] },
     clients: { type: [String], default: [] },
     portfolio: { type: [portfolioItemSchema], default: [] },
+    /** People shown in the profile's Team section, in this order. */
+    team: { type: [teamMemberSchema], default: [] },
+    /** The company's own pages elsewhere. Empty strings are hidden. */
+    socials: {
+      linkedin: { type: String, default: '' },
+      facebook: { type: String, default: '' },
+      instagram: { type: String, default: '' },
+      x: { type: String, default: '' },
+      youtube: { type: String, default: '' },
+    },
     contact: {
       email: { type: String, required: true, lowercase: true, trim: true },
       phone: { type: String, default: '' },
