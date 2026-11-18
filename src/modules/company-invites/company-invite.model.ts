@@ -1,0 +1,60 @@
+import { Schema, model, type Types } from 'mongoose';
+
+/**
+ * queued: saved, first email not out yet (also while email sending is off).
+ * sent: at least one email went out; more follow-ups may be due.
+ * joined: an account now exists for this email, or the linked listing was claimed.
+ * unsubscribed: the company asked for no more emails.
+ * stopped: an admin stopped the follow-ups.
+ */
+export const COMPANY_INVITE_STATUSES = ['queued', 'sent', 'joined', 'unsubscribed', 'stopped'] as const;
+export type CompanyInviteStatus = (typeof COMPANY_INVITE_STATUSES)[number];
+
+/** An admin invited a company, by email, to join Accelfied (or claim the listing we already made for it). */
+const companyInviteSchema = new Schema(
+  {
+    email: { type: String, required: true, lowercase: true, trim: true, unique: true },
+    companyName: { type: String, required: true, trim: true },
+    contactName: { type: String, default: '', trim: true },
+    website: { type: String, default: '' },
+    /** An unclaimed listing for this company, when there is one: the email then asks them to claim it. */
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company' },
+    companySlug: { type: String, default: '' },
+    status: { type: String, enum: COMPANY_INVITE_STATUSES, default: 'queued', index: true },
+    /** Emails sent so far: 1 is the invite, 2 and 3 are follow-ups. */
+    sendCount: { type: Number, default: 0 },
+    /** How many emails in total this invite may send (1 = no follow-ups). */
+    maxSends: { type: Number, default: 3, min: 1, max: 3 },
+    lastSentAt: { type: Date },
+    /** When the next email is due. Unset once nothing more will be sent. */
+    nextSendAt: { type: Date },
+    joinedAt: { type: Date },
+    /** Goes in the unsubscribe link. Not a secret beyond that. */
+    unsubscribeToken: { type: String, required: true, unique: true },
+    invitedBy: { type: String, default: '' },
+  },
+  { timestamps: true },
+);
+companyInviteSchema.index({ nextSendAt: 1 }, { partialFilterExpression: { nextSendAt: { $type: 'date' } } });
+companyInviteSchema.index({ status: 1, createdAt: -1 });
+companyInviteSchema.index({ createdAt: -1 });
+
+export interface CompanyInvite {
+  _id: Types.ObjectId;
+  email: string;
+  companyName: string;
+  contactName: string;
+  website: string;
+  companyId?: Types.ObjectId | null;
+  companySlug: string;
+  status: CompanyInviteStatus;
+  sendCount: number;
+  maxSends: number;
+  lastSentAt?: Date | null;
+  nextSendAt?: Date | null;
+  joinedAt?: Date | null;
+  unsubscribeToken: string;
+  invitedBy: string;
+  createdAt: Date;
+}
+export const CompanyInviteModel = model('CompanyInvite', companyInviteSchema);
