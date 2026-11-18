@@ -8,6 +8,8 @@ import { adminBlogStatsRoutes } from '../blog-stats/blog-stats.routes.js';
 import type { BlogStatsService } from '../blog-stats/blog-stats.service.js';
 import { adminBlogImageRoutes } from '../blog-images/blog-image.routes.js';
 import type { BlogImageService } from '../blog-images/blog-image.service.js';
+import { adminCompanyPostRoutes } from '../company-posts/company-post.routes.js';
+import type { CompanyPostService } from '../company-posts/company-post.service.js';
 import type { ClaimService } from '../claims/claim.service.js';
 import { adminCompanyInviteRoutes } from '../company-invites/company-invite.routes.js';
 import type { CompanyInviteService } from '../company-invites/company-invite.service.js';
@@ -38,6 +40,7 @@ interface AdminApiDeps {
   blog: BlogService;
   blogStats: BlogStatsService;
   blogImages: BlogImageService;
+  companyPosts: CompanyPostService;
   team: TeamService;
   reports: ReviewReportService;
   site: SiteService;
@@ -78,6 +81,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminConsoleRoutes, { console: new AdminConsoleService(), team, blog, auth, reports, site, categories, billing });
   await app.register(adminBlogStatsRoutes, { stats: deps.blogStats });
   await app.register(adminBlogImageRoutes, { images: deps.blogImages });
+  await app.register(adminCompanyPostRoutes, { posts: deps.companyPosts });
   await app.register(adminContactRoutes);
   await app.register(adminCompanyImportRoutes, { imports: deps.companyImports });
   await app.register(adminCompanyInviteRoutes, { invites: deps.companyInvites });

@@ -29,6 +29,9 @@ import { blogReadRoutes } from './modules/blog-stats/blog-stats.routes.js';
 import { BlogStatsService } from './modules/blog-stats/blog-stats.service.js';
 import { BlogImageService } from './modules/blog-images/blog-image.service.js';
 import { blogImageRoutes } from './modules/blog-images/blog-image.routes.js';
+import { companyPostRoutes } from './modules/company-posts/company-post.routes.js';
+import { CompanyPostService } from './modules/company-posts/company-post.service.js';
+import { RazorpayOrders } from './modules/company-posts/razorpay-orders.js';
 import { TeamService } from './modules/team/team.service.js';
 import { ReviewReportService } from './modules/reviews/review-report.service.js';
 import { seoRoutes } from './modules/seo/seo.routes.js';
@@ -81,6 +84,7 @@ export interface Services {
   blog: BlogService;
   blogStats: BlogStatsService;
   blogImages: BlogImageService;
+  companyPosts: CompanyPostService;
   team: TeamService;
   reports: ReviewReportService;
   site: SiteService;
@@ -140,6 +144,12 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const blog = new BlogService(cache, website);
   const blogStats = new BlogStatsService(options.log);
   const blogImages = new BlogImageService(options.websiteUrl ?? 'http://localhost:3000');
+  const companyPosts = new CompanyPostService(
+    blog,
+    companies,
+    options.razorpay ? new RazorpayOrders(options.razorpay, options.razorpayFetch) : null,
+    options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' },
+  );
   const team = new TeamService();
   const reports = new ReviewReportService(reviews);
   const site = new SiteService(cache, website);
@@ -154,6 +164,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const companyImports = new CompanyImportService(cache, categories, website);
   const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
   return {
+    companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, testOtp,
     companyDetails, briefs, companyImports, companyInvites,
@@ -270,6 +281,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(blogRoutes, { blog: services.blog });
       await v1.register(blogReadRoutes, { stats: services.blogStats });
       await v1.register(blogImageRoutes, { images: services.blogImages });
+      await v1.register(companyPostRoutes, { posts: services.companyPosts, auth: services.auth });
       await v1.register(siteRoutes, { site: services.site });
       await v1.register(seoRoutes, { seo: services.seo });
       await v1.register(seoStatesRoutes, { states: services.seoStates });
@@ -300,6 +312,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         blog: services.blog,
         blogStats: services.blogStats,
         blogImages: services.blogImages,
+        companyPosts: services.companyPosts,
         team: services.team,
         reports: services.reports,
         site: services.site,

@@ -54,6 +54,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
     title: 'Content',
     items: [
       { href: '/blog', label: 'Blog', icon: 'blog', permission: 'blog' },
+      { href: '/company-posts', label: 'Company blogs', icon: 'blog', permission: 'blog' },
       { href: '/blog-reads', label: 'Blog reads', icon: 'analytics', permission: 'blog' },
       { href: '/services', label: 'Services', icon: 'services', permission: 'settings' },
       { href: '/featured', label: 'Featured companies', icon: 'featured', permission: 'settings' },
