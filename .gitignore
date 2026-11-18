@@ -9,4 +9,5 @@ coverage/
 
 # Local Redis snapshots
 dump.rdb
-uploads/
+# Uploaded pictures on a local run (only the top-level folder, not src/modules/uploads).
+/uploads/
