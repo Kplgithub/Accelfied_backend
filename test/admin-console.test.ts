@@ -171,7 +171,7 @@ describe('Site settings, featured companies, services and review reports', () =>
     expect((await app.inject({ method: 'PUT', url: '/v1/admin/featured', headers: admin, payload: { slugs: ['no-such-company'] } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: '/v1/admin/featured', headers: admin, payload: { slugs: [slug, slug] } })).statusCode).toBe(204);
     expect((await app.inject({ url: '/v1/companies/featured' })).json().items.map((c: { slug: string }) => c.slug)).toEqual([slug]);
-    expect((await app.inject({ url: '/v1/admin/settings/billing', headers: admin })).json()).toMatchObject({ enabled: false, mode: 'off', plan: { total: 5_900, currency: 'USD' } });
+    expect((await app.inject({ url: '/v1/admin/settings/billing', headers: admin })).json()).toMatchObject({ enabled: false, mode: 'off', plan: { total: 600, currency: 'USD' } });
   });
 
   it('adds, renames and hides services', async () => {

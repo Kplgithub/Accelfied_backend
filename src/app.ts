@@ -19,6 +19,8 @@ import { billingRoutes, razorpayWebhookRoutes } from './modules/billing/billing.
 import { BillingService, type Seller } from './modules/billing/billing.service.js';
 import { RazorpayClient, type RazorpayConfig } from './modules/billing/razorpay.js';
 import { claimRoutes } from './modules/claims/claim.routes.js';
+import { testOtpRoutes } from './modules/test-otp/test-otp.routes.js';
+import { TestOtpService } from './modules/test-otp/test-otp.service.js';
 import { ClaimService } from './modules/claims/claim.service.js';
 import { adminApi } from './modules/admin/admin.plugin.js';
 import { blogRoutes } from './modules/blog/blog.routes.js';
@@ -60,6 +62,11 @@ import { ReviewInviteService } from './modules/review-invites/review-invite.serv
 import { contactRoutes } from './modules/contact/contact.routes.js';
 import { sponsoredRoutes, sponsorshipRoutes } from './modules/sponsorships/sponsorship.routes.js';
 import { SponsorshipService } from './modules/sponsorships/sponsorship.service.js';
+import { companyDetailsRoutes, publicCompanyDetailsRoutes } from './modules/company-details/company-details.routes.js';
+import { CompanyDetailsService } from './modules/company-details/company-details.service.js';
+import { projectBriefRoutes } from './modules/project-briefs/project-brief.routes.js';
+import { ProjectBriefService } from './modules/project-briefs/project-brief.service.js';
+import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
 
 export interface Services {
   cache: Cache;
@@ -86,6 +93,9 @@ export interface Services {
   companyStats: CompanyStatsService;
   invites: ReviewInviteService;
   sponsorships: SponsorshipService;
+  testOtp: TestOtpService;
+  companyDetails: CompanyDetailsService;
+  briefs: ProjectBriefService;
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
 }
@@ -107,12 +117,15 @@ export interface ServiceOptions {
   storage?: FileStorage;
   /** Where background jobs report failures. */
   log?: (message: string, error: unknown) => void;
+  /** Testing only: a 6-digit code accepted in place of emailed links (TEST_OTP). */
+  testOtp?: string;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
   const website = options.website ?? new WebsiteNotifier(undefined, undefined);
+  const testOtp = new TestOtpService(cache, options.testOtp);
   const mailer = options.mailer ?? new LogMailer();
-  const notify = new NotificationService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.supportEmail);
+  const notify = new NotificationService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.supportEmail, testOtp.enabled);
   const auth = new AuthService(cache, notify);
   const categories = new CategoryService(cache, website);
   const companies = new CompanyService(cache, categories, website, notify);
@@ -136,11 +149,14 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const uploads = new UploadService(options.storage ?? new MemoryStorage());
   const companyStats = new CompanyStatsService(options.log);
   const sponsorships = new SponsorshipService(cache, billing, website);
+  const companyDetails = new CompanyDetailsService(cache, categories, website);
+  const briefs = new ProjectBriefService(categories, leads);
   const companyImports = new CompanyImportService(cache, categories, website);
   const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
   return {
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
-    notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, companyImports, companyInvites,
+    notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, testOtp,
+    companyDetails, briefs, companyImports, companyInvites,
   };
 }
 
@@ -239,6 +255,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         allowedOrigins: [...new Set([...env.CORS_ORIGINS, new URL(env.WEBSITE_URL).origin])],
       });
       await v1.register(claimRoutes, { claims: services.claims, auth: services.auth });
+      await v1.register(testOtpRoutes, { otp: services.testOtp, auth: services.auth });
       await v1.register(billingRoutes, { billing: services.billing, auth: services.auth });
       await v1.register(razorpayWebhookRoutes, { billing: services.billing });
       await v1.register(accountRoutes, {
@@ -266,6 +283,10 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(contactRoutes, { notify: services.notify, ipSalt: env.IP_HASH_SALT });
       await v1.register(sponsoredRoutes, { sponsorships: services.sponsorships });
       await v1.register(sponsorshipRoutes, { sponsorships: services.sponsorships, auth: services.auth });
+      await v1.register(publicCompanyDetailsRoutes, { details: services.companyDetails });
+      await v1.register(companyDetailsRoutes, { details: services.companyDetails, companies: services.companies, auth: services.auth });
+      await v1.register(projectBriefRoutes, { briefs: services.briefs, auth: services.auth, ipSalt: env.IP_HASH_SALT });
+      await v1.register(reviewDraftRoutes, { auth: services.auth });
       await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,
