@@ -70,4 +70,16 @@ for (const file of process.argv.slice(2)) {
     console.error(`FAILED ${file}: ${error.message}`);
   }
 }
+// Check the newest published posts load on the live site.
+const recent = (await allPosts()).filter((p) => p.status === 'published').slice(0, 10);
+for (const p of recent) {
+  const url = `${site}/blog/${p.slug}`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    const html = await res.text();
+    console.log(`LIVE ${res.status} ${html.includes(p.title.slice(0, 30)) ? 'title-ok' : 'title-missing'} ${url}`);
+  } catch (error) {
+    console.log(`LIVE error ${url}: ${error.message}`);
+  }
+}
 if (failed) process.exit(1);
