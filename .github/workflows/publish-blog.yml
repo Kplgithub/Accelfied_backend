@@ -40,7 +40,6 @@ jobs:
           echo "Posts to publish: $FILES"
 
       - name: Set up SSH
-        if: steps.posts.outputs.files != ''
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
@@ -48,7 +47,6 @@ jobs:
           ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
 
       - name: Publish on the server
-        if: steps.posts.outputs.files != ''
         run: |
           DEST="/tmp/accelfied-blog-${{ github.run_id }}"
           TARGET="${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}"
