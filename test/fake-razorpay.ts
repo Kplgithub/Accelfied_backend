@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 /** In-memory stand-in for the parts of the Razorpay API the Verified plan uses. */
 export class FakeRazorpay {
-  plans: Array<{ id: string; amount: number }> = [];
+  plans: Array<{ id: string; amount: number; currency: string }> = [];
   subscriptions = new Map<string, { id: string; status: string; plan_id: string; current_start: number | null; current_end: number | null }>();
   payments = new Map<string, { id: string; amount: number; currency: string; status: string; created_at: number }>();
   private seq = 0;
@@ -14,7 +14,7 @@ export class FakeRazorpay {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
     if (init?.method === 'POST' && url.pathname === '/v1/plans') {
-      const plan = { id: this.id('plan'), amount: body.item.amount };
+      const plan = { id: this.id('plan'), amount: body.item.amount, currency: body.item.currency };
       this.plans.push(plan);
       return json(plan);
     }
@@ -43,7 +43,8 @@ export class FakeRazorpay {
     sub.status = 'active';
     sub.current_start = sub.current_end ?? now;
     sub.current_end = sub.current_start + 30 * 86_400;
-    const payment = { id: this.id('pay'), amount, currency: 'INR', status: 'captured', created_at: now };
+    const currency = this.plans.find((plan) => plan.id === sub.plan_id)?.currency ?? 'INR';
+    const payment = { id: this.id('pay'), amount, currency, status: 'captured', created_at: now };
     this.payments.set(payment.id, payment);
     return {
       payment,
@@ -55,10 +56,10 @@ export class FakeRazorpay {
     };
   }
 
-  webhook(event: string, subscriptionId: string, payment?: { id: string; amount: number; created_at: number }) {
+  webhook(event: string, subscriptionId: string, payment?: { id: string; amount: number; currency?: string; created_at: number }) {
     const body = JSON.stringify({
       event,
-      payload: { subscription: { entity: this.subscriptions.get(subscriptionId) }, ...(payment ? { payment: { entity: { ...payment, currency: 'INR', status: 'captured' } } } : {}) },
+      payload: { subscription: { entity: this.subscriptions.get(subscriptionId) }, ...(payment ? { payment: { entity: { currency: 'USD', ...payment, status: 'captured' } } } : {}) },
     });
     return { body, signature: createHmac('sha256', this.webhookSecret).update(body).digest('hex') };
   }

@@ -6,6 +6,12 @@ import { CompanyModel } from '../companies/company.model.js';
 import type { CompanyService } from '../companies/company.service.js';
 import { ClaimModel, type Claim, type ClaimStatus } from './claim.model.js';
 import type { CreateClaimBody } from './claim.schemas.js';
+import { hashToken, newToken } from '../../lib/tokens.js';
+import { EmailTokenModel } from '../auth/email-token.model.js';
+import { UserModel } from '../auth/user.model.js';
+import type { NotificationService } from '../notifications/notification.service.js';
+
+const CONFIRM_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** Free mail domains can never prove ownership of a company website. */
 const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.in', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com', 'proton.me', 'protonmail.com', 'rediffmail.com', 'aol.com', 'zoho.com']);
@@ -26,7 +32,10 @@ export interface ClaimDto {
  * request and, when approved, the listing moves to the claimant's account.
  */
 export class ClaimService {
-  constructor(private readonly companies: CompanyService) {}
+  constructor(
+    private readonly companies: CompanyService,
+    private readonly notify?: NotificationService,
+  ) {}
 
   async create(slug: string, body: CreateClaimBody, user: UserDto): Promise<ClaimDto> {
     const company = await CompanyModel.findOne({ slug, status: 'published' }, { _id: 1, slug: 1, name: 1, website: 1, ownerId: 1 }).lean<{
@@ -48,6 +57,11 @@ export class ClaimService {
       throw new HttpError(400, 'VALIDATION_ERROR', `Use your work email at ${site || 'the company domain'} so we can confirm you work there.`);
     }
 
+    if (await ClaimModel.exists({ companyId: company._id, userId: user.id, status: { $in: ['unconfirmed', 'pending'] } })) {
+      throw conflict('You already asked to claim this company. Check your work email for the confirmation link.');
+    }
+    // A work email the account already confirmed needs no second link.
+    const alreadyConfirmed = body.workEmail === user.email && user.emailVerified;
     try {
       const claim = await ClaimModel.create({
         companyId: company._id,
@@ -57,12 +71,44 @@ export class ClaimService {
         jobTitle: body.jobTitle,
         phone: body.phone,
         message: body.message,
+        status: alreadyConfirmed ? 'pending' : 'unconfirmed',
+        emailConfirmedAt: alreadyConfirmed ? new Date() : undefined,
       });
+      if (!alreadyConfirmed) {
+        const { token, hash } = newToken();
+        await EmailTokenModel.create({
+          tokenHash: hash,
+          purpose: 'claim',
+          userId: user.id,
+          email: body.workEmail,
+          refId: claim._id,
+          expiresAt: new Date(Date.now() + CONFIRM_TTL_MS),
+        });
+        this.notify?.claimConfirm(body.workEmail, user.firstName, company.name, token);
+      }
       return toDto(claim.toObject<Claim>(), company);
     } catch (error) {
       if (isDuplicateKey(error)) throw conflict('You already asked to claim this company. Our team will be in touch.');
       throw error;
     }
+  }
+
+  /** The claimant opened the link in their work email: the claim goes to our team. */
+  async confirm(token: string): Promise<ClaimDto> {
+    const record = await EmailTokenModel.findOneAndDelete({
+      tokenHash: hashToken(token),
+      purpose: 'claim',
+      expiresAt: { $gt: new Date() },
+    }).lean<{ refId?: Types.ObjectId }>();
+    if (!record?.refId) throw new HttpError(400, 'INVALID_TOKEN', 'This link is invalid or has expired. Please send the claim again.');
+    const claim = await ClaimModel.findOneAndUpdate(
+      { _id: record.refId, status: 'unconfirmed' },
+      { $set: { status: 'pending', emailConfirmedAt: new Date() } },
+      { returnDocument: 'after' },
+    ).lean<Claim>();
+    if (!claim) throw new HttpError(400, 'INVALID_TOKEN', 'This claim was already confirmed or closed.');
+    const company = await CompanyModel.findById(claim.companyId, { slug: 1, name: 1 }).lean<{ slug: string; name: string }>();
+    return toDto(claim, company);
   }
 
   async listMine(userId: string): Promise<ClaimDto[]> {
@@ -96,13 +142,23 @@ export class ClaimService {
       { returnDocument: 'after' },
     ).lean<Claim>();
     if (!claim) throw notFound('No open claim with this id');
+    await this.tellClaimant(claim, status === 'approved', note);
     if (status !== 'approved') return;
 
     await this.companies.transferOwnership(claim.companyId, claim.userId);
     await ClaimModel.updateMany(
-      { companyId: claim.companyId, status: 'pending', _id: { $ne: claim._id } },
+      { companyId: claim.companyId, status: { $in: ['unconfirmed', 'pending'] }, _id: { $ne: claim._id } },
       { $set: { status: 'rejected', reviewNote: 'Another claim for this company was approved', decidedAt: new Date() } },
     );
+  }
+
+  private async tellClaimant(claim: Claim, approved: boolean, note: string): Promise<void> {
+    if (!this.notify) return;
+    const [user, company] = await Promise.all([
+      UserModel.findById(claim.userId, { email: 1, firstName: 1 }).lean<{ email: string; firstName: string }>(),
+      CompanyModel.findById(claim.companyId, { slug: 1, name: 1 }).lean<{ slug: string; name: string }>(),
+    ]);
+    if (user && company) this.notify.claimDecision(user, company.name, company.slug, approved, note);
   }
 }
 

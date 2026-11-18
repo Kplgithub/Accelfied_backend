@@ -76,7 +76,9 @@ const invoiceSchema = new Schema(
     razorpayPaymentId: { type: String, required: true, unique: true },
     razorpaySubscriptionId: { type: String, required: true },
     description: { type: String, required: true },
-    /** All amounts in paise. */
+    /** ISO code. Invoices made before the plan moved to dollars have none and are in INR. */
+    currency: { type: String, default: 'USD' },
+    /** All amounts in the currency's smallest unit (cents, paise). */
     taxable: { type: Number, required: true },
     cgst: { type: Number, default: 0 },
     sgst: { type: Number, default: 0 },
@@ -108,6 +110,7 @@ export interface Invoice {
   sgst: number;
   igst: number;
   total: number;
+  currency?: string;
   billedTo: { name: string; gstin: string; address: string };
   periodStart?: Date | null;
   periodEnd?: Date | null;

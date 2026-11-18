@@ -9,6 +9,7 @@ import { ReviewModel, type Review, type ReviewStatus } from './review.model.js';
 import type { CreateReviewBody, ListReviewsQuery } from './review.schemas.js';
 import type { UserDto } from '../auth/auth.dto.js';
 import { CompanyModel } from '../companies/company.model.js';
+import type { NotificationService } from '../notifications/notification.service.js';
 
 const LIST_TTL_SECONDS = 120;
 
@@ -23,6 +24,8 @@ export class ReviewService implements ReviewRatingSource {
     private readonly cache: Cache,
     private readonly companies: CompanyService,
     private readonly categories: CategoryService,
+    private readonly notify?: NotificationService,
+    private readonly invites?: { markReviewed(token: string, companyId: Types.ObjectId, reviewId: Types.ObjectId): Promise<boolean> },
   ) {}
 
   async listForCompany(slug: string, query: ListReviewsQuery): Promise<Page<ReviewDto>> {
@@ -89,6 +92,9 @@ export class ReviewService implements ReviewRatingSource {
         status: 'pending',
         ipHash,
       });
+      if (body.invite && this.invites && (await this.invites.markReviewed(body.invite, companyId, review._id))) {
+        await ReviewModel.updateOne({ _id: review._id }, { $set: { invited: true } });
+      }
       return { id: review._id.toString(), status: review.status };
     } catch (error) {
       if (isDuplicateKey(error)) throw conflict('You have already reviewed this company');
@@ -103,13 +109,28 @@ export class ReviewService implements ReviewRatingSource {
     if (options.note !== undefined) update.moderationNote = options.note;
     if (status === 'published') update.publishedAt = new Date();
 
-    const review = await ReviewModel.findOneAndUpdate({ _id: id }, { $set: update }, { projection: { companyId: 1 } }).lean<
-      Pick<Review, '_id' | 'companyId'>
-    >();
+    // The document as it was before this change, to tell whether it just went live.
+    const review = await ReviewModel.findOneAndUpdate({ _id: id }, { $set: update }, {
+      projection: { companyId: 1, status: 1, reviewer: 1, ratings: 1, 'project.title': 1 },
+    }).lean<Pick<Review, '_id' | 'companyId' | 'status' | 'reviewer' | 'ratings' | 'project'>>();
     if (!review) throw notFound('Review not found');
 
     await this.companies.recomputeRating(review.companyId, this);
     await Promise.all([this.cache.bump(`reviews:${review.companyId}`), this.cache.bump('reviews:recent')]);
+
+    if (status === 'published' && review.status !== 'published' && this.notify) {
+      const company = await CompanyModel.findById(review.companyId, { name: 1, slug: 1, ownerId: 1, contact: 1 }).lean<{
+        name: string;
+        slug: string;
+        ownerId?: Types.ObjectId;
+        contact?: { email: string };
+      }>();
+      if (company) {
+        this.notify.reviewPublished({ email: review.reviewer.email, firstName: review.reviewer.name.split(' ')[0] }, company.name, company.slug);
+        const owner = await this.companies.ownerContact(company);
+        if (owner) this.notify.newReviewForCompany(owner, company.name, review.ratings.overall, review.project.title);
+      }
+    }
   }
 
   /** Reviews the account has written, newest first, with the company they are about. */

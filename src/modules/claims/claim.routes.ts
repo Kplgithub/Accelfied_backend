@@ -19,6 +19,15 @@ export const claimRoutes: FastifyPluginAsyncZod<{ claims: ClaimService; auth: Au
     },
   );
 
+  app.post(
+    '/claims/confirm',
+    {
+      schema: { body: z.object({ token: z.string().min(10).max(200) }) },
+      config: { rateLimit: { max: 20, timeWindow: '15 minutes' } },
+    },
+    async (request) => ({ claim: await claims.confirm(request.body.token) }),
+  );
+
   app.get('/me/claims', { onRequest: requireAuth(auth) }, async (request, reply) => {
     reply.header('cache-control', 'private, no-store');
     return { claims: await claims.listMine(currentAuth(request).user.id) };

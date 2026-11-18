@@ -7,6 +7,9 @@ import { LeadModel, type Lead, type LeadStatus } from './lead.model.js';
 import type { CreateLeadBody } from './lead.schemas.js';
 import type { UserDto } from '../auth/auth.dto.js';
 import { CompanyModel } from '../companies/company.model.js';
+import type { MessageService } from '../messages/message.service.js';
+import type { NotificationService } from '../notifications/notification.service.js';
+import { budgetLabel, timelineLabel } from '../shared/labels.js';
 
 /** Same email can send at most this many requests per day. */
 const DAILY_LIMIT_PER_EMAIL = 10;
@@ -15,6 +18,8 @@ export class LeadService {
   constructor(
     private readonly companies: CompanyService,
     private readonly categories: CategoryService,
+    private readonly messages?: MessageService,
+    private readonly notify?: NotificationService,
   ) {}
 
   async create(body: CreateLeadBody, client: UserDto, ipHash: string): Promise<{ id: string }> {
@@ -42,7 +47,45 @@ export class LeadService {
       contact: { ...body.contact, email: client.email },
       ipHash,
     });
+    if (companyId) await this.deliverToCompany(lead.toObject<Lead>(), companyId, client);
     return { id: lead._id.toString() };
+  }
+
+  /** Opens a conversation with the company and emails its owner. A failure here never loses the brief. */
+  private async deliverToCompany(lead: Lead, companyId: Types.ObjectId, client: UserDto): Promise<void> {
+    let conversationId: string | undefined;
+    if (this.messages) {
+      const text = [
+        `Project brief: ${lead.serviceName}`,
+        `Budget: ${budgetLabel(lead.budget)}`,
+        `Start: ${timelineLabel(lead.timeline)}`,
+        lead.preferredLocation ? `Preferred location: ${lead.preferredLocation}` : '',
+        '',
+        lead.description,
+      ]
+        .filter((line, index, all) => line !== '' || all[index - 1] !== '')
+        .join('\n');
+      conversationId = await this.messages.startFromLead(new Types.ObjectId(client.id), companyId, lead._id, `Brief: ${lead.serviceName}`, text);
+      await LeadModel.updateOne({ _id: lead._id }, { $set: { conversationId } });
+    }
+    const [owner, company] = await Promise.all([
+      this.companies.ownerContactById(companyId),
+      CompanyModel.findById(companyId, { name: 1 }).lean<{ name: string }>(),
+    ]);
+    if (owner && company) {
+      this.notify?.newLead(
+        owner,
+        company.name,
+        {
+          serviceName: lead.serviceName,
+          budget: budgetLabel(lead.budget),
+          description: lead.description,
+          clientName: lead.contact?.name || `${client.firstName} ${client.lastName}`,
+          clientEmail: client.email,
+        },
+        conversationId,
+      );
+    }
   }
 
   /** Quote requests the account has sent, with the company each was addressed to. */
@@ -106,6 +149,7 @@ export interface LeadDto {
   preferredLocation: string;
   contact: { name: string; email: string; phone: string; companyName: string };
   status: string;
+  conversationId: string | null;
   createdAt: string;
 }
 
@@ -129,6 +173,7 @@ function toLeadDto(lead: Lead): LeadDto {
       companyName: lead.contact?.companyName ?? '',
     },
     status: lead.status,
+    conversationId: lead.conversationId?.toString() ?? null,
     createdAt: lead.createdAt.toISOString(),
   };
 }

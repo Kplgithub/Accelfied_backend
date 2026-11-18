@@ -8,9 +8,10 @@ import type { AdminClaim, Page } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Ownership claims' };
 
-const STATUSES = ['pending', 'approved', 'rejected'] as const;
+const STATUSES = ['pending', 'unconfirmed', 'approved', 'rejected'] as const;
 const TABS = [
   { value: 'pending', label: 'Waiting' },
+  { value: 'unconfirmed', label: 'Work email not confirmed' },
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
 ];

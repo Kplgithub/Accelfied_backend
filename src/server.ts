@@ -2,7 +2,9 @@ import { buildApp, createServices } from './app.js';
 import { loadEnv } from './config/env.js';
 import { connectMongo, disconnectMongo } from './db/mongo.js';
 import { Cache } from './lib/cache.js';
-import { LogMailer } from './lib/mailer.js';
+import mongoose from 'mongoose';
+import { LogMailer, MailQueue, SmtpMailer, type Mailer } from './lib/mailer.js';
+import { LocalStorage } from './lib/storage.js';
 import { WebsiteNotifier } from './lib/website.js';
 
 const env = loadEnv();
@@ -13,14 +15,21 @@ let logError: (message: string, error: unknown) => void = () => undefined;
 const website = new WebsiteNotifier(env.WEBSITE_REVALIDATE_URL, env.WEBSITE_REVALIDATE_SECRET, (message, error) =>
   logError(message, error),
 );
-// Until an email provider is chosen, emails are written to the log.
+// Emails go through a background queue. Without SMTP settings they are written to the log.
 let logMail: (message: { to: string; subject: string; text: string }) => void = () => undefined;
-const mailer = new LogMailer((message) => logMail(message));
+const driver: Mailer =
+  env.MAIL_DRIVER === 'smtp'
+    ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.MAIL_FROM })
+    : new LogMailer((message) => logMail(message));
+const mailer = new MailQueue(driver, (message, error) => logError(message, error));
+const storage = new LocalStorage(env.UPLOAD_DIR, env.UPLOAD_PUBLIC_URL ?? `${env.WEBSITE_URL.replace(/\/+$/, '')}/uploads`);
 const app = await buildApp(env, createServices(cache, {
     website,
     mailer,
     log: (message, error) => logError(message, error),
     websiteUrl: env.WEBSITE_URL,
+    supportEmail: env.SUPPORT_EMAIL,
+    storage,
     oauthClients: {
       ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
@@ -41,13 +50,14 @@ const app = await buildApp(env, createServices(cache, {
         }
       : {}),
     seller: { legalName: env.SELLER_LEGAL_NAME, gstin: env.SELLER_GSTIN, address: env.SELLER_ADDRESS },
-  }));
+  }), { uploadsDir: storage.root });
 logError = (message, error) => app.log.warn({ err: error }, message);
 logMail = (message) => app.log.info({ mail: message }, 'Email (log driver)');
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'Shutting down');
   await app.close();
+  await mailer.drain();
   await Promise.all([disconnectMongo(), cache.close()]);
   process.exit(0);
 };
@@ -55,3 +65,11 @@ process.once('SIGTERM', () => void shutdown('SIGTERM'));
 process.once('SIGINT', () => void shutdown('SIGINT'));
 
 await app.listen({ host: env.HOST, port: env.PORT });
+
+// Production starts with autoIndex off. Build any index that does not exist yet (new
+// collections and new fields) in the background; existing indexes are left untouched.
+if (env.NODE_ENV === 'production') {
+  for (const model of Object.values(mongoose.models)) {
+    model.createIndexes().catch((error: unknown) => logError(`Could not build indexes for ${model.modelName}`, error));
+  }
+}

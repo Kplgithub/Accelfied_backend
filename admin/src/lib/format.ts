@@ -1,11 +1,12 @@
 /** Every date in the panel is shown in Indian Standard Time. */
 const dateTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const whole = new Intl.NumberFormat('en-IN');
-const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
 
 export const formatDateTime = (iso: string) => `${dateTime.format(new Date(iso))} IST`;
 export const formatCount = (value: number) => whole.format(value);
-export const formatPaise = (paise: number) => rupees.format(paise / 100);
+/** Plan prices and invoices are in US dollars, stored in cents. */
+export const formatCents = (cents: number) => dollars.format(cents / 100);
 
 export const WEBSITE_URL = (process.env.WEBSITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 export const profileUrl = (slug: string) => `${WEBSITE_URL}/profile/${slug}`;

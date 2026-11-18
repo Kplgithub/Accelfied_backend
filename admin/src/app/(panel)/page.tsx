@@ -4,7 +4,7 @@ import { TrendChart } from '@/components/trend-chart';
 import { Card, PageHeader } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { can, requireAdmin } from '@/lib/auth';
-import { formatCount, formatPaise } from '@/lib/format';
+import { formatCount, formatCents } from '@/lib/format';
 import type { Permission } from '@/lib/permissions';
 import type { Analytics, Overview } from '@/lib/types';
 
@@ -85,10 +85,10 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
             <h2 className="font-display text-xl font-semibold">Verified plan revenue</h2>
             <p className="mt-1 text-sm text-ink-faint">This month, in IST</p>
             <dl className="mt-5 grid grid-cols-2 gap-5">
-              <Stat label="Collected this month" value={formatPaise(revenue.monthTotal)} />
-              <Stat label="Before GST" value={formatPaise(revenue.monthTaxable)} />
+              <Stat label="Collected this month" value={formatCents(revenue.monthTotal)} />
+              <Stat label="Before GST" value={formatCents(revenue.monthTaxable)} />
               <Stat label="Payments this month" value={formatCount(revenue.monthInvoices)} />
-              <Stat label="Collected all time" value={formatPaise(revenue.allTimeTotal)} />
+              <Stat label="Collected all time" value={formatCents(revenue.allTimeTotal)} />
             </dl>
           </Card>
         )}

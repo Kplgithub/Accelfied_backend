@@ -9,3 +9,4 @@ coverage/
 
 # Local Redis snapshots
 dump.rdb
+uploads/

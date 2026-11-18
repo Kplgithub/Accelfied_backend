@@ -8,7 +8,7 @@ import { Card, Detail, PageHeader, Pill } from '@/components/ui';
 import { describe } from '@/lib/activity';
 import { adminGet, ApiError } from '@/lib/api';
 import { can, requirePermission } from '@/lib/auth';
-import { budgetLabel, formatDateTime, formatPaise, profileUrl, slugLabel, STATUS_LABEL } from '@/lib/format';
+import { budgetLabel, formatDateTime, formatCents, profileUrl, slugLabel, STATUS_LABEL } from '@/lib/format';
 import type { CompanyDetail } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Company' };
@@ -69,7 +69,7 @@ export default async function CompanyPage({ params }: PageProps<'/directory/[id]
         </Tile>
         <Tile label="Rating">{company.rating.count ? `${company.rating.average.toFixed(1)} from ${company.rating.count}` : 'No reviews'}</Tile>
         <Tile label="Client briefs">{data.leadCount}</Tile>
-        <Tile label="Paid in total">{formatPaise(paid)}</Tile>
+        <Tile label="Paid in total">{formatCents(paid)}</Tile>
       </dl>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -132,7 +132,7 @@ export default async function CompanyPage({ params }: PageProps<'/directory/[id]
                   <p className="font-medium text-ink">{invoice.number}</p>
                   <p className="text-xs text-ink-faint">{formatDateTime(invoice.paidAt)}</p>
                 </div>
-                <span className="font-medium tabular-nums">{formatPaise(invoice.total)}</span>
+                <span className="font-medium tabular-nums">{formatCents(invoice.total)}</span>
               </li>
             ))}
           </Section>

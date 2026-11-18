@@ -94,6 +94,16 @@ export const updateOwnCompanyBody = z.object({
   contactEmail: z.string().trim().email().max(200),
   contactPhone: z.string().trim().max(30),
   clients: z.array(z.string().trim().min(1).max(80)).max(30),
+  /** Optional so older forms keep working; when sent, it replaces all links. */
+  socials: z
+    .object({
+      linkedin: socialUrl(['linkedin.com']),
+      facebook: socialUrl(['facebook.com', 'fb.com']),
+      instagram: socialUrl(['instagram.com']),
+      x: socialUrl(['x.com', 'twitter.com']),
+      youtube: socialUrl(['youtube.com', 'youtu.be']),
+    })
+    .optional(),
 });
 export type UpdateOwnCompanyBody = z.infer<typeof updateOwnCompanyBody>;
 
@@ -105,3 +115,30 @@ export const portfolioItemBody = z.object({
   serviceSlug: z.string().max(100).default(''),
 });
 export type PortfolioItemBody = z.infer<typeof portfolioItemBody>;
+
+export const teamMemberBody = z.object({
+  name: z.string().trim().min(2).max(80),
+  role: z.string().trim().max(80).default(''),
+  photoUrl: url.or(z.literal('')).default(''),
+  linkedinUrl: socialUrl(['linkedin.com']),
+});
+export type TeamMemberBody = z.infer<typeof teamMemberBody>;
+
+/** An https link on one of the given sites, or empty. */
+function socialUrl(hosts: string[]) {
+  return z
+    .string()
+    .trim()
+    .max(300)
+    .refine((value) => {
+      if (!value) return true;
+      try {
+        const parsed = new URL(value);
+        const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+        return parsed.protocol === 'https:' && hosts.some((h) => host === h || host.endsWith(`.${h}`));
+      } catch {
+        return false;
+      }
+    }, `Use a full https:// link on ${hosts[0]}`)
+    .default('');
+}

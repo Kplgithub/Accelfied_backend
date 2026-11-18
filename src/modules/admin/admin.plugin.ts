@@ -17,6 +17,7 @@ import type { SiteService } from '../site/site.service.js';
 import { AdminConsoleService } from './admin-console.service.js';
 import { adminConsoleRoutes } from './admin-console.routes.js';
 import { adminRoutes } from './admin.routes.js';
+import { adminContactRoutes } from '../contact/contact.routes.js';
 
 interface AdminApiDeps {
   apiKey: string;
@@ -65,4 +66,5 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminRoutes, { companies, reviews, leads, claims, billing });
   await app.register(adminConsoleRoutes, { console: new AdminConsoleService(), team, blog, auth, reports, site, categories, billing });
   await app.register(adminBlogStatsRoutes, { stats: deps.blogStats });
+  await app.register(adminContactRoutes);
 };

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { notFound } from '../../lib/errors.js';
 import { currentAuth, requireAuth } from '../auth/auth.guard.js';
 import type { AuthService } from '../auth/auth.service.js';
-import { portfolioItemBody, updateOwnCompanyBody } from '../companies/company.schemas.js';
+import { portfolioItemBody, teamMemberBody, updateOwnCompanyBody } from '../companies/company.schemas.js';
 import type { CompanyService } from '../companies/company.service.js';
 import type { LeadService } from '../leads/lead.service.js';
 import type { ReviewService } from '../reviews/review.service.js';
@@ -48,6 +48,17 @@ export const accountRoutes: FastifyPluginAsyncZod<AccountDeps> = async (app, { a
     '/me/company/portfolio/:id',
     { schema: { params: z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id') }) } },
     async (request) => ({ company: await companies.removePortfolioItem(currentAuth(request).user.id, request.params.id) }),
+  );
+
+  app.post('/me/company/team', { schema: { body: teamMemberBody } }, async (request, reply) => {
+    const company = await companies.addTeamMember(currentAuth(request).user.id, request.body);
+    return reply.code(201).send({ company });
+  });
+
+  app.delete(
+    '/me/company/team/:id',
+    { schema: { params: z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id') }) } },
+    async (request) => ({ company: await companies.removeTeamMember(currentAuth(request).user.id, request.params.id) }),
   );
 
   app.get('/me/company/reviews', { schema: { querystring: paging } }, async (request) => {

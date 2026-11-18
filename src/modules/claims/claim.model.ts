@@ -1,6 +1,10 @@
 import { Schema, model, type Types } from 'mongoose';
 
-export const CLAIM_STATUSES = ['pending', 'approved', 'rejected'] as const;
+/**
+ * `unconfirmed`: waiting for the claimant to open the link sent to their work email.
+ * `pending`: work email confirmed, waiting for our team.
+ */
+export const CLAIM_STATUSES = ['unconfirmed', 'pending', 'approved', 'rejected'] as const;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 const claimSchema = new Schema(
@@ -15,6 +19,8 @@ const claimSchema = new Schema(
     message: { type: String, default: '' },
     status: { type: String, enum: CLAIM_STATUSES, default: 'pending' },
     reviewNote: { type: String, default: '' },
+    /** When the claimant opened the link sent to their work email. */
+    emailConfirmedAt: { type: Date },
     decidedAt: { type: Date },
   },
   { timestamps: true },
@@ -22,6 +28,10 @@ const claimSchema = new Schema(
 
 // One open claim per person per company.
 claimSchema.index({ companyId: 1, userId: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
+claimSchema.index(
+  { companyId: 1, userId: 1 },
+  { unique: true, partialFilterExpression: { status: 'unconfirmed' }, name: 'companyId_1_userId_1_unconfirmed' },
+);
 claimSchema.index({ status: 1, createdAt: 1 });
 claimSchema.index({ userId: 1, createdAt: -1 });
 
@@ -36,6 +46,7 @@ export interface Claim {
   message: string;
   status: ClaimStatus;
   reviewNote: string;
+  emailConfirmedAt?: Date | null;
   decidedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;

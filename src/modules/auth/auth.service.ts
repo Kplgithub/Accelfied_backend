@@ -1,11 +1,12 @@
 import { Types } from 'mongoose';
 import type { Cache } from '../../lib/cache.js';
 import { conflict, HttpError, isDuplicateKey, notFound, unauthorized } from '../../lib/errors.js';
-import type { Mailer } from '../../lib/mailer.js';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '../../lib/password.js';
 import { hashToken, newToken } from '../../lib/tokens.js';
 import { toUserDto, type UserDto } from './auth.dto.js';
 import type { LoginBody, RegisterBody } from './auth.schemas.js';
+import type { NotificationService } from '../notifications/notification.service.js';
+import { EmailTokenModel } from './email-token.model.js';
 import { PasswordResetModel, SessionModel } from './session.model.js';
 import { UserModel, type User, type UserStatus } from './user.model.js';
 
@@ -13,6 +14,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_SHORT_MS = DAY_MS;
 const SESSION_REMEMBER_MS = 30 * DAY_MS;
 const RESET_TTL_MS = 60 * 60 * 1000;
+const VERIFY_TTL_MS = 3 * DAY_MS;
+/** A new confirmation email at most this often per account. */
+const VERIFY_RESEND_SECONDS = 60;
 /** Failed logins allowed per email inside the window before it is paused. */
 const LOGIN_FAILURE_LIMIT = 10;
 const LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60;
@@ -38,8 +42,7 @@ interface CachedSession {
 export class AuthService {
   constructor(
     private readonly cache: Cache,
-    private readonly mailer: Mailer,
-    private readonly websiteUrl: string,
+    private readonly notify: NotificationService,
   ) {}
 
   async register(body: RegisterBody, meta: SessionMeta): Promise<IssuedSession> {
@@ -53,7 +56,9 @@ export class AuthService {
         accountType: body.accountType,
         lastLoginAt: new Date(),
       });
-      return this.issueSession(user.toObject<User>(), false, meta);
+      const created = user.toObject<User>();
+      await this.sendVerification(created);
+      return this.issueSession(created, false, meta);
     } catch (error) {
       if (isDuplicateKey(error)) throw conflict('An account with this email already exists. Try logging in.');
       throw error;
@@ -109,12 +114,55 @@ export class AuthService {
     const { token, hash } = newToken();
     await PasswordResetModel.deleteMany({ userId: user._id });
     await PasswordResetModel.create({ tokenHash: hash, userId: user._id, expiresAt: new Date(Date.now() + RESET_TTL_MS) });
-    const link = `${this.websiteUrl}/reset-password?token=${encodeURIComponent(token)}`;
-    await this.mailer.send({
-      to: user.email,
-      subject: 'Reset your Accelfied password',
-      text: `Hi ${user.firstName},\n\nUse this link to set a new password. It works for one hour.\n\n${link}\n\nIf you did not ask for this, you can ignore this email.`,
+    this.notify.passwordReset(user, token);
+  }
+
+  /** Emails a fresh confirmation link. Quietly does nothing if the email is already confirmed. */
+  async resendVerification(userId: string): Promise<void> {
+    if (!(await this.cache.incr(`verify-resend:${userId}`, VERIFY_RESEND_SECONDS) <= 1)) {
+      throw new HttpError(429, 'TOO_MANY_REQUESTS', 'We just sent a link. Please wait a minute before asking again.');
+    }
+    const user = await UserModel.findById(userId, { email: 1, firstName: 1, emailVerifiedAt: 1 }).lean<User>();
+    if (!user || user.emailVerifiedAt) return;
+    await this.sendVerification(user);
+  }
+
+  /** Confirms the email the link was sent to. Returns the account's email. */
+  async verifyEmail(token: string): Promise<{ email: string }> {
+    const record = await EmailTokenModel.findOneAndDelete({
+      tokenHash: hashToken(token),
+      purpose: 'verify-email',
+      expiresAt: { $gt: new Date() },
+    }).lean<{ userId: Types.ObjectId; email: string }>();
+    if (!record) throw new HttpError(400, 'INVALID_TOKEN', 'This link is invalid or has expired. Ask for a new one from your dashboard.');
+    // Only confirms if the account still uses the email the link went to.
+    const user = await UserModel.findOneAndUpdate(
+      { _id: record.userId, email: record.email },
+      { $set: { emailVerifiedAt: new Date() } },
+      { projection: { email: 1 } },
+    ).lean<{ email: string }>();
+    if (!user) throw new HttpError(400, 'INVALID_TOKEN', 'This link no longer matches your account email.');
+    await this.forgetSessions(record.userId);
+    return { email: user.email };
+  }
+
+  private async sendVerification(user: Pick<User, '_id' | 'email' | 'firstName'>): Promise<void> {
+    const { token, hash } = newToken();
+    await EmailTokenModel.deleteMany({ userId: user._id, purpose: 'verify-email' });
+    await EmailTokenModel.create({
+      tokenHash: hash,
+      purpose: 'verify-email',
+      userId: user._id,
+      email: user.email,
+      expiresAt: new Date(Date.now() + VERIFY_TTL_MS),
     });
+    this.notify.verifyEmail(user, token);
+  }
+
+  /** Drops cached sessions so the next request sees fresh account details. Sessions stay valid. */
+  private async forgetSessions(userId: Types.ObjectId): Promise<void> {
+    const sessions = await SessionModel.find({ userId, expiresAt: { $gt: new Date() } }, { tokenHash: 1 }).lean<Array<{ tokenHash: string }>>();
+    if (sessions.length) await this.cache.del(...sessions.map((s) => sessionKey(s.tokenHash)));
   }
 
   async resetPassword(token: string, password: string): Promise<void> {
@@ -159,7 +207,11 @@ export class AuthService {
     const link = { provider: identity.provider, subject: identity.subject };
     let user =
       (await UserModel.findOne({ 'identities.provider': link.provider, 'identities.subject': link.subject }).lean<User>()) ??
-      (await UserModel.findOneAndUpdate({ email }, { $addToSet: { identities: link } }, { returnDocument: 'after' }).lean<User>());
+      (await UserModel.findOneAndUpdate(
+        { email },
+        { $addToSet: { identities: link }, $min: { emailVerifiedAt: new Date() } },
+        { returnDocument: 'after' },
+      ).lean<User>());
     let created = false;
     if (!user) {
       try {
@@ -170,18 +222,25 @@ export class AuthService {
             lastName: identity.lastName || '-',
             accountType,
             identities: [link],
+            // Google and LinkedIn only share emails they have confirmed.
+            emailVerifiedAt: new Date(),
           })
         ).toObject<User>();
         created = true;
       } catch (error) {
         // Two first sign-ins racing for the same email: the other one won, so link to it.
         if (!isDuplicateKey(error)) throw error;
-        user = await UserModel.findOneAndUpdate({ email }, { $addToSet: { identities: link } }, { returnDocument: 'after' }).lean<User>();
+        user = await UserModel.findOneAndUpdate(
+          { email },
+          { $addToSet: { identities: link }, $min: { emailVerifiedAt: new Date() } },
+          { returnDocument: 'after' },
+        ).lean<User>();
         if (!user) throw error;
       }
     }
     if (user.status !== 'active') throw new HttpError(403, 'FORBIDDEN', 'This account has been suspended');
-    await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+    await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() }, $min: { emailVerifiedAt: new Date() } });
+    user = { ...user, emailVerifiedAt: user.emailVerifiedAt ?? new Date() };
     // Social sign-in keeps people signed in, like most sites do.
     return { ...(await this.issueSession(user, true, meta)), created };
   }

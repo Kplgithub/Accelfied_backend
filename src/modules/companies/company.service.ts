@@ -8,13 +8,16 @@ import type { CategoryService } from '../categories/category.service.js';
 import { BUDGET_UPPER_BOUND } from '../shared/constants.js';
 import { SUMMARY_PROJECTION, toProfile, toSummary, type CompanyProfileDto, type CompanySummaryDto } from './company.dto.js';
 import { buildSearchKeys, CompanyModel, searchKeyFor, type Company, type CompanyStatus } from './company.model.js';
-import type { CompanyApplicationBody, ListCompaniesQuery, PortfolioItemBody, UpdateOwnCompanyBody } from './company.schemas.js';
+import type { CompanyApplicationBody, ListCompaniesQuery, PortfolioItemBody, TeamMemberBody, UpdateOwnCompanyBody } from './company.schemas.js';
 import type { UserDto } from '../auth/auth.dto.js';
+import { UserModel } from '../auth/user.model.js';
+import type { NotificationService } from '../notifications/notification.service.js';
 
 const LIST_TTL_SECONDS = 60;
 const PROFILE_TTL_SECONDS = 300;
 const FACET_TTL_SECONDS = 600;
 const MAX_PORTFOLIO_ITEMS = 24;
+const MAX_TEAM_MEMBERS = 30;
 
 /** Prior used by the Bayesian ranking: a company with few reviews is pulled toward the mean. */
 const RANK_PRIOR_WEIGHT = 5;
@@ -39,6 +42,7 @@ export class CompanyService {
     private readonly cache: Cache,
     private readonly categories: CategoryService,
     private readonly website: WebsiteNotifier,
+    private readonly notify?: NotificationService,
   ) {}
 
   async list(query: ListCompaniesQuery): Promise<Page<CompanySummaryDto>> {
@@ -186,6 +190,7 @@ export class CompanyService {
           'contact.email': body.contactEmail,
           'contact.phone': body.contactPhone,
           clients: body.clients,
+          ...(body.socials ? { socials: body.socials } : {}),
         },
       },
       { sort: { createdAt: -1 }, returnDocument: 'after' },
@@ -213,6 +218,28 @@ export class CompanyService {
     const company = await CompanyModel.findOneAndUpdate(
       { ownerId, status: { $ne: 'rejected' } },
       { $pull: { portfolio: { _id: itemId } } },
+      { sort: { createdAt: -1 }, returnDocument: 'after' },
+    ).lean<Company>();
+    if (!company) throw notFound('You do not have a company listing yet');
+    await this.invalidate(company.slug);
+    return toOwned(company);
+  }
+
+  async addTeamMember(ownerId: string, member: TeamMemberBody): Promise<OwnedCompanyDto> {
+    const company = await CompanyModel.findOneAndUpdate(
+      { ownerId, status: { $ne: 'rejected' }, [`team.${MAX_TEAM_MEMBERS - 1}`]: { $exists: false } },
+      { $push: { team: member } },
+      { sort: { createdAt: -1 }, returnDocument: 'after' },
+    ).lean<Company>();
+    if (!company) throw new HttpError(400, 'VALIDATION_ERROR', `You can add up to ${MAX_TEAM_MEMBERS} team members`);
+    await this.invalidate(company.slug);
+    return toOwned(company);
+  }
+
+  async removeTeamMember(ownerId: string, memberId: string): Promise<OwnedCompanyDto> {
+    const company = await CompanyModel.findOneAndUpdate(
+      { ownerId, status: { $ne: 'rejected' } },
+      { $pull: { team: { _id: memberId } } },
       { sort: { createdAt: -1 }, returnDocument: 'after' },
     ).lean<Company>();
     if (!company) throw notFound('You do not have a company listing yet');
@@ -255,14 +282,32 @@ export class CompanyService {
     return toPage(rows, total, page, limit);
   }
 
-  async setStatus(id: string, status: CompanyStatus, verified?: boolean): Promise<void> {
+  async setStatus(id: string, status: CompanyStatus, verified?: boolean, note = ''): Promise<void> {
     const update: Partial<Company> = { status };
     if (verified !== undefined) update.verified = verified;
-    const company = await CompanyModel.findById(id, { slug: 1, publishedAt: 1 }).lean<Company>();
+    const company = await CompanyModel.findById(id, { slug: 1, name: 1, status: 1, publishedAt: 1, ownerId: 1, contact: 1 }).lean<Company>();
     if (!company) throw notFound('Company not found');
     if (status === 'published' && !company.publishedAt) update.publishedAt = new Date();
     await CompanyModel.updateOne({ _id: id }, { $set: update });
     await this.invalidate(company.slug);
+    if (status !== company.status && status !== 'pending') {
+      const owner = await this.ownerContact(company);
+      if (owner) this.notify?.listingDecision(owner, company.name, company.slug, status, note);
+    }
+  }
+
+  /** Who hears about a listing: its owner's account, or the listing's contact email if it has no owner. */
+  async ownerContact(company: { ownerId?: Types.ObjectId | null; contact?: { email?: string } | null }): Promise<{ email: string; firstName?: string } | null> {
+    if (company.ownerId) {
+      const user = await UserModel.findById(company.ownerId, { email: 1, firstName: 1 }).lean<{ email: string; firstName: string }>();
+      if (user) return user;
+    }
+    return company.contact?.email ? { email: company.contact.email } : null;
+  }
+
+  async ownerContactById(companyId: Types.ObjectId): Promise<{ email: string; firstName?: string } | null> {
+    const company = await CompanyModel.findById(companyId, { ownerId: 1, contact: 1 }).lean<Company>();
+    return company ? this.ownerContact(company) : null;
   }
 
   /**
