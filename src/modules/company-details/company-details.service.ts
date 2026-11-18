@@ -26,7 +26,7 @@ export interface PackageDto {
   serviceSlug: string;
   serviceName: string;
   description: string;
-  tiers: Array<{ name: 'Small' | 'Medium' | 'Large'; price: number; duration: string; summary: string }>;
+  tiers: Array<{ name: 'Starter' | 'Growth' | 'Scale'; price: number; duration: string; summary: string }>;
   features: Array<{ label: string; values: string[] }>;
   status: 'published' | 'hidden';
 }
@@ -42,7 +42,7 @@ export interface PublicCompanyDetailsDto extends CompanyDetailsDto {
   pricing: { reviewBudgets: Array<{ budget: string; count: number }>; mostCommonBudget: string | null };
 }
 
-const TIER_NAMES = ['Small', 'Medium', 'Large'] as const;
+const TIER_NAMES = ['Starter', 'Growth', 'Scale'] as const;
 
 function toDto(details: Pick<CompanyDetails, 'clientFocus' | 'awards' | 'packages'> | null, onlyPublished = false): CompanyDetailsDto {
   if (!details) return { clientFocus: { small: 0, midmarket: 0, enterprise: 0 }, awards: [], packages: [] };
@@ -61,7 +61,7 @@ function toDto(details: Pick<CompanyDetails, 'clientFocus' | 'awards' | 'package
         serviceSlug: item.serviceSlug,
         serviceName: item.serviceName,
         description: item.description,
-        tiers: item.tiers.map((tier, index) => ({ name: TIER_NAMES[index] ?? 'Large', price: tier.price, duration: tier.duration, summary: tier.summary })),
+        tiers: item.tiers.map((tier, index) => ({ name: TIER_NAMES[index] ?? 'Scale', price: tier.price, duration: tier.duration, summary: tier.summary })),
         features: item.features.map((feature) => ({ label: feature.label, values: feature.values })),
         status: item.status,
       })),

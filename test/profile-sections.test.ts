@@ -123,7 +123,7 @@ describe('edit profile sections', () => {
     const created = await app.inject({ method: 'POST', url: '/v1/me/company/packages', headers: owner, payload: pkg });
     expect(created.statusCode).toBe(201);
     const pack = created.json().details.packages[0];
-    expect(pack.tiers.map((t: { name: string }) => t.name)).toEqual(['Small', 'Medium', 'Large']);
+    expect(pack.tiers.map((t: { name: string }) => t.name)).toEqual(['Starter', 'Growth', 'Scale']);
     expect(pack.serviceName).toBeTruthy();
 
     const hidden = await app.inject({ method: 'POST', url: '/v1/me/company/packages', headers: owner, payload: { ...pkg, title: 'Hidden one', status: 'hidden' } });

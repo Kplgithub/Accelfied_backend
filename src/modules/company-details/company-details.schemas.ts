@@ -94,7 +94,7 @@ export const packageBody = z
     status: z.enum(['published', 'hidden']).default('published'),
   })
   .refine((body) => body.tiers.every((tier, index) => index === 0 || (body.tiers[index - 1]?.price ?? 0) <= tier.price), {
-    message: 'Prices should go up from Small to Large',
+    message: 'Prices should go up from Starter to Scale',
     path: ['tiers'],
   });
 export type PackageBody = z.infer<typeof packageBody>;
