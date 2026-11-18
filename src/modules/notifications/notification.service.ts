@@ -18,11 +18,13 @@ export class NotificationService {
     private readonly websiteUrl: string,
     /** Our own inbox for contact form messages. Empty turns those emails off. */
     private readonly supportEmail = '',
+    /** TEST_OTP is set: links can be stood in for by the test code, so confirmation steps stay on. */
+    private readonly testCode = false,
   ) {}
 
   /** False while no email provider is set up: emails are only logged, so nobody can open their links. */
   get delivers(): boolean {
-    return this.mailer.delivers !== false;
+    return this.mailer.delivers !== false || this.testCode;
   }
 
   private link(path: string): string {

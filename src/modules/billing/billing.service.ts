@@ -34,8 +34,8 @@ interface PlanDef {
 
 /** Everything a company can pay for. Prices include 18% GST and are in US cents. */
 export const PLANS: Record<PlanKey, PlanDef> = {
-  'verified-monthly': { key: 'verified-monthly', product: 'verified', interval: 'monthly', name: 'Accelfied Verified', total: 5_900, description: '$59 a month, GST included' },
-  'verified-yearly': { key: 'verified-yearly', product: 'verified', interval: 'yearly', name: 'Accelfied Verified', total: 59_000, description: '$590 a year, GST included' },
+  'verified-monthly': { key: 'verified-monthly', product: 'verified', interval: 'monthly', name: 'Accelfied Verified', total: 600, description: '$6 a month, GST included' },
+  'verified-yearly': { key: 'verified-yearly', product: 'verified', interval: 'yearly', name: 'Accelfied Verified', total: 5_900, description: '$59 a year, GST included' },
   'sponsor-monthly': { key: 'sponsor-monthly', product: 'sponsor', interval: 'monthly', name: 'Accelfied Sponsored listing', total: 2_900, description: '$29 a month per directory page, GST included' },
 };
 const PLAN_CURRENCY = 'USD' as const;
@@ -43,7 +43,7 @@ const GST_RATE = 0.18;
 /** Charges Razorpay may take before a subscription ends: ten years either way. */
 const TOTAL_COUNT: Record<Interval, number> = { monthly: 120, yearly: 10 };
 
-/** Accelfied Verified, monthly: $59 a month, 18% GST included. Amounts in cents. */
+/** Accelfied Verified, monthly: $6 a month, 18% GST included. Amounts in cents. */
 export const VERIFIED_PLAN = {
   name: PLANS['verified-monthly'].name,
   currency: PLAN_CURRENCY,
