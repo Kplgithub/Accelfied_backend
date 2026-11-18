@@ -68,6 +68,11 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('uploads'),
   /** Public address of that folder. Defaults to <WEBSITE_URL>/uploads, which the website forwards here. */
   UPLOAD_PUBLIC_URL: z.string().url().optional(),
+  /**
+   * Testing only. A 6-digit code (e.g. 123456) that every emailed-link step also accepts
+   * when typed on screen (forgot password, confirm email, claim). Remove it before real users arrive.
+   */
+  TEST_OTP: z.string().regex(/^\d{6}$/, 'TEST_OTP must be 6 digits').optional(),
   /** Optional. The website's /api/revalidate endpoint and its shared secret. */
   WEBSITE_REVALIDATE_URL: z.string().url().optional(),
   WEBSITE_REVALIDATE_SECRET: z.string().min(16).optional(),

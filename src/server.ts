@@ -29,6 +29,7 @@ const app = await buildApp(env, createServices(cache, {
     log: (message, error) => logError(message, error),
     websiteUrl: env.WEBSITE_URL,
     supportEmail: env.SUPPORT_EMAIL,
+    testOtp: env.TEST_OTP,
     storage,
     oauthClients: {
       ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
