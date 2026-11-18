@@ -137,10 +137,12 @@ export class BlogService {
     if (!current) throw notFound('Post not found');
     const { companySlug, ...fields } = await this.fields(body);
     const slug = body.slug && body.slug !== current.slug ? await this.uniqueSlug(body.slug, id) : current.slug;
-    const set: Record<string, unknown> = { ...fields, slug, updatedBy: actor };
+    const { companyId, ...rest } = fields;
+    // A post with no company clears the field; MongoDB rejects $set and $unset on the same path.
+    const set: Record<string, unknown> = { ...rest, ...(companyId ? { companyId } : {}), slug, updatedBy: actor };
     // The first publish date stays, so links and sort order do not jump.
     if (body.status === 'published' && !current.publishedAt) set.publishedAt = new Date();
-    const unset = fields.companyId ? {} : { companyId: 1 };
+    const unset = companyId ? {} : { companyId: 1 };
     try {
       await BlogPostModel.updateOne({ _id: id }, { $set: set, $unset: unset });
     } catch (error) {

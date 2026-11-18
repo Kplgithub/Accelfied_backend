@@ -138,6 +138,16 @@ describe('Admin console', () => {
     expect(second.json().slug).toBe('how-acme-apps-shipped-a-loyalty-app-2');
     expect((await app.inject({ url: '/v1/blog?kind=article' })).json().total).toBe(1);
 
+    // Editing an article (no company) must work.
+    const edited = await app.inject({
+      method: 'PATCH',
+      url: `/v1/admin/blog/${second.json().id}`,
+      headers: admin,
+      payload: { title: 'An edited article title', kind: 'article', body: 'New body', status: 'published' },
+    });
+    expect(edited.statusCode).toBe(200);
+    expect((await app.inject({ url: `/v1/blog/${second.json().slug}` })).json()).toMatchObject({ title: 'An edited article title', body: 'New body' });
+
     await app.inject({ method: 'DELETE', url: `/v1/admin/blog/${id}`, headers: admin });
     expect((await app.inject({ url: `/v1/blog/${postSlug}` })).statusCode).toBe(404);
   });
