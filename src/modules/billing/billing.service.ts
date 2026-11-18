@@ -17,18 +17,30 @@ import {
 import type { ConfirmBody, VerificationBody } from './billing.schemas.js';
 import type { RazorpayClient, RazorpayPayment, RazorpaySubscription } from './razorpay.js';
 
-/** Accelfied Verified: ₹599 a month plus 18% GST. Amounts in paise. */
+/** Accelfied Verified: $59 a month, 18% GST included. Amounts in cents. */
 export const VERIFIED_PLAN = {
   name: 'Accelfied Verified',
-  taxable: 59_900,
+  currency: 'USD' as const,
+  total: 5_900,
   gstRate: 0.18,
-  get gst() {
-    return Math.round(this.taxable * this.gstRate);
+  /** The part of the price before GST, as the invoice shows it. */
+  get taxable() {
+    return Math.round(this.total / (1 + this.gstRate));
   },
-  get total() {
-    return this.taxable + this.gst;
+  get gst() {
+    return this.total - this.taxable;
   },
 };
+
+type PlanDto = { name: string; taxable: number; gst: number; total: number; gstRate: number; currency: string };
+const planDto = (): PlanDto => ({
+  name: VERIFIED_PLAN.name,
+  taxable: VERIFIED_PLAN.taxable,
+  gst: VERIFIED_PLAN.gst,
+  total: VERIFIED_PLAN.total,
+  gstRate: VERIFIED_PLAN.gstRate,
+  currency: VERIFIED_PLAN.currency,
+});
 
 export interface Seller {
   legalName: string;
@@ -39,16 +51,17 @@ export interface Seller {
 export interface BillingDto {
   enabled: boolean;
   keyId: string | null;
-  plan: { name: string; taxable: number; gst: number; total: number; currency: 'INR' };
+  plan: PlanDto;
   company: { id: string; name: string; status: string; verified: boolean } | null;
   subscription: { id: string; status: SubscriptionStatus; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
   verification: (Omit<Verification, '_id' | 'companyId' | 'submittedAt' | 'decidedAt'> & { submittedAt: string; decidedAt: string | null }) | null;
-  invoices: Array<{ id: string; number: string; total: number; paidAt: string; periodStart: string | null; periodEnd: string | null }>;
+  invoices: Array<{ id: string; number: string; total: number; currency: string; paidAt: string; periodStart: string | null; periodEnd: string | null }>;
 }
 
 type OwnedBasics = { _id: Types.ObjectId; name: string; status: string; verified: boolean };
 
-const PLAN_SETTING = 'razorpay.verifiedPlanId';
+/** Razorpay plans cannot change price, so the setting is per price: a new price creates a new plan. */
+const PLAN_SETTING = `razorpay.verifiedPlanId.${VERIFIED_PLAN.currency}${VERIFIED_PLAN.total}`;
 const toDate = (unix: number | null | undefined) => (unix ? new Date(unix * 1000) : null);
 
 /**
@@ -78,7 +91,7 @@ export class BillingService {
       keyId: keyId ? `${keyId.slice(0, 12)}…` : '',
       webhookConfigured: Boolean(this.razorpay?.config.webhookSecret),
       planId: this.planId ?? storedPlan?.value ?? '',
-      plan: { name: VERIFIED_PLAN.name, taxable: VERIFIED_PLAN.taxable, gst: VERIFIED_PLAN.gst, total: VERIFIED_PLAN.total, gstRate: VERIFIED_PLAN.gstRate },
+      plan: planDto(),
       seller: this.seller,
     };
   }
@@ -95,7 +108,7 @@ export class BillingService {
     return {
       enabled: this.enabled,
       keyId: this.razorpay?.config.keyId ?? null,
-      plan: { name: VERIFIED_PLAN.name, taxable: VERIFIED_PLAN.taxable, gst: VERIFIED_PLAN.gst, total: VERIFIED_PLAN.total, currency: 'INR' },
+      plan: planDto(),
       company: company ? { id: company._id.toString(), name: company.name, status: company.status, verified: company.verified } : null,
       subscription: subscription
         ? {
@@ -122,6 +135,7 @@ export class BillingService {
         id: invoice._id.toString(),
         number: invoice.number,
         total: invoice.total,
+        currency: invoice.currency ?? 'INR',
         paidAt: invoice.paidAt.toISOString(),
         periodStart: invoice.periodStart?.toISOString() ?? null,
         periodEnd: invoice.periodEnd?.toISOString() ?? null,
@@ -236,7 +250,7 @@ export class BillingService {
     if (!Types.ObjectId.isValid(id)) throw notFound('Invoice not found');
     const invoice = await InvoiceModel.findOne({ _id: id, companyId: company._id }).lean<Invoice>();
     if (!invoice) throw notFound('Invoice not found');
-    return { ...invoice, seller: this.seller };
+    return { ...invoice, currency: invoice.currency ?? 'INR', seller: this.seller };
   }
 
   private async applySubscription(remote: RazorpaySubscription): Promise<void> {
@@ -276,6 +290,7 @@ export class BillingService {
         sgst: intraState ? gst - half : 0,
         igst: intraState ? 0 : gst,
         total: payment.amount,
+        currency: payment.currency || VERIFIED_PLAN.currency,
         billedTo: {
           name: verification?.legalName ?? company?.name ?? 'Company',
           gstin: buyerGstin,
@@ -316,7 +331,8 @@ export class BillingService {
     const plan = await this.requireRazorpay().createPlan({
       name: VERIFIED_PLAN.name,
       amount: VERIFIED_PLAN.total,
-      description: '₹599 a month plus 18% GST',
+      currency: VERIFIED_PLAN.currency,
+      description: '$59 a month, GST included',
     });
     await SettingModel.updateOne({ _id: PLAN_SETTING }, { $set: { value: plan.id } }, { upsert: true });
     return plan.id;

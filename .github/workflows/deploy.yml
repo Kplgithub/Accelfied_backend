@@ -43,7 +43,7 @@ jobs:
         run: |
           ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "mkdir -p $APP_DIR"
           rsync -az --delete \
-            --exclude '.git' --exclude 'node_modules' \
+            --exclude '.git' --exclude '/uploads' --exclude 'node_modules' \
             --exclude '.env' --exclude '.env.local' --exclude '.env.production' \
             --exclude 'admin/node_modules' --exclude 'admin/.next' \
             --exclude 'admin/.env' --exclude 'admin/.env.local' --exclude 'admin/.env.production' \

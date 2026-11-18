@@ -57,7 +57,10 @@ export default async function UsersPage({ searchParams }: PageProps<'/users'>) {
                       <Link href={`/users/${user._id}`} className="font-medium text-ink hover:text-accent hover:underline">
                         {user.firstName} {user.lastName}
                       </Link>
-                      <p className="text-xs text-ink-faint">{user.email}</p>
+                      <p className="text-xs text-ink-faint">
+                        {user.email}
+                        {!user.emailVerified && <span className="ml-1.5 text-saffron-ink">· not confirmed</span>}
+                      </p>
                     </td>
                     <td className="px-5 py-3 text-ink-soft">{user.accountType === 'provider' ? 'Company' : 'Client'}</td>
                     <td className="px-5 py-3 text-ink-soft">{user.signIn.map((item) => SIGN_IN[item] ?? item).join(', ') || 'None'}</td>

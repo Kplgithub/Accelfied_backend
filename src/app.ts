@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import mongoose from 'mongoose';
@@ -8,6 +9,7 @@ import type { Env } from './config/env.js';
 import { Cache } from './lib/cache.js';
 import { HttpError } from './lib/errors.js';
 import { LogMailer, type Mailer } from './lib/mailer.js';
+import { MemoryStorage, type FileStorage } from './lib/storage.js';
 import { WebsiteNotifier } from './lib/website.js';
 import { accountRoutes } from './modules/account/account.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -39,6 +41,18 @@ import { leadRoutes } from './modules/leads/lead.routes.js';
 import { LeadService } from './modules/leads/lead.service.js';
 import { reviewRoutes } from './modules/reviews/review.routes.js';
 import { ReviewService } from './modules/reviews/review.service.js';
+import { NotificationService } from './modules/notifications/notification.service.js';
+import { messageRoutes } from './modules/messages/message.routes.js';
+import { MessageService } from './modules/messages/message.service.js';
+import { shortlistRoutes } from './modules/shortlist/shortlist.routes.js';
+import { ShortlistService } from './modules/shortlist/shortlist.service.js';
+import { uploadRoutes } from './modules/uploads/upload.routes.js';
+import { UploadService } from './modules/uploads/upload.service.js';
+import { companyAnalyticsRoutes, trackRoutes } from './modules/company-stats/company-stats.routes.js';
+import { CompanyStatsService } from './modules/company-stats/company-stats.service.js';
+import { reviewInviteRoutes } from './modules/review-invites/review-invite.routes.js';
+import { ReviewInviteService } from './modules/review-invites/review-invite.service.js';
+import { contactRoutes } from './modules/contact/contact.routes.js';
 
 export interface Services {
   cache: Cache;
@@ -57,6 +71,12 @@ export interface Services {
   reports: ReviewReportService;
   site: SiteService;
   seo: SeoService;
+  notify: NotificationService;
+  messages: MessageService;
+  shortlist: ShortlistService;
+  uploads: UploadService;
+  companyStats: CompanyStatsService;
+  invites: ReviewInviteService;
 }
 
 export interface ServiceOptions {
@@ -70,19 +90,26 @@ export interface ServiceOptions {
   /** Lets tests stand in for Razorpay. */
   razorpayFetch?: typeof fetch;
   seller?: Seller;
+  /** Our inbox for contact form messages. */
+  supportEmail?: string;
+  /** Where uploaded pictures are saved. Defaults to memory (tests). */
+  storage?: FileStorage;
   /** Where background jobs report failures. */
   log?: (message: string, error: unknown) => void;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
   const website = options.website ?? new WebsiteNotifier(undefined, undefined);
-  const auth = new AuthService(cache, options.mailer ?? new LogMailer(), options.websiteUrl ?? 'http://localhost:3000');
+  const notify = new NotificationService(options.mailer ?? new LogMailer(), options.websiteUrl ?? 'http://localhost:3000', options.supportEmail);
+  const auth = new AuthService(cache, notify);
   const categories = new CategoryService(cache, website);
-  const companies = new CompanyService(cache, categories, website);
-  const reviews = new ReviewService(cache, companies, categories);
-  const leads = new LeadService(companies, categories);
+  const companies = new CompanyService(cache, categories, website, notify);
+  const invites = new ReviewInviteService(notify);
+  const reviews = new ReviewService(cache, companies, categories, notify, invites);
+  const messages = new MessageService(companies, notify);
+  const leads = new LeadService(companies, categories, messages, notify);
   const oauth = new OAuthService(options.oauthClients ?? {}, options.oauthFetch);
-  const claims = new ClaimService(companies);
+  const claims = new ClaimService(companies, notify);
   const razorpay = options.razorpay ? new RazorpayClient(options.razorpay, options.razorpayFetch) : null;
   const billing = new BillingService(companies, razorpay, options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' }, options.razorpay?.planId);
   const blog = new BlogService(cache, website);
@@ -92,12 +119,20 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const reports = new ReviewReportService(reviews);
   const site = new SiteService(cache, website);
   const seo = new SeoService(cache);
-  return { cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo };
+  const shortlist = new ShortlistService();
+  const uploads = new UploadService(options.storage ?? new MemoryStorage());
+  const companyStats = new CompanyStatsService(options.log);
+  return {
+    cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
+    notify, messages, shortlist, uploads, companyStats, invites,
+  };
 }
 
 export interface BuildOptions {
   /** Disable only in tests that send many requests from one address. */
   rateLimit?: boolean;
+  /** Serves uploaded pictures from this folder under /uploads (local disk storage). */
+  uploadsDir?: string;
 }
 
 export async function buildApp(env: Env, services: Services, options: BuildOptions = {}): Promise<FastifyInstance> {
@@ -116,7 +151,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
   app.setSerializerCompiler(serializerCompiler);
 
   await app.register(helmet, { contentSecurityPolicy: false });
-  await app.register(cors, { origin: env.CORS_ORIGINS, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
+  await app.register(cors, { origin: env.CORS_ORIGINS, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] });
   if (options.rateLimit !== false) {
     await app.register(rateLimit, {
       global: true,
@@ -149,10 +184,26 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
     return reply.code(500).send({ error: 'INTERNAL', message: 'Something went wrong' });
   });
 
-  // Write buffered blog read counts before the process exits.
-  app.addHook('onClose', async () => services.blogStats.close());
+  // Write buffered blog read and company counts before the process exits.
+  app.addHook('onClose', async () => {
+    await Promise.all([services.blogStats.close(), services.companyStats.close()]);
+  });
 
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'NOT_FOUND', message: 'Route not found' }));
+
+  if (options.uploadsDir) {
+    // File names are random and never reused, so browsers may keep them for a year.
+    await app.register(fastifyStatic, {
+      root: options.uploadsDir,
+      prefix: '/uploads/',
+      index: false,
+      list: false,
+      dotfiles: 'deny',
+      immutable: true,
+      maxAge: '365d',
+      setHeaders: (res) => res.header('x-content-type-options', 'nosniff'),
+    });
+  }
 
   app.get('/health', { config: { rateLimit: false } }, async (_request, reply) => {
     const mongoReady = mongoose.connection.readyState === 1;
@@ -185,6 +236,13 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(blogImageRoutes, { images: services.blogImages });
       await v1.register(siteRoutes, { site: services.site });
       await v1.register(seoRoutes, { seo: services.seo });
+      await v1.register(messageRoutes, { messages: services.messages, auth: services.auth });
+      await v1.register(shortlistRoutes, { shortlist: services.shortlist, auth: services.auth });
+      await v1.register(uploadRoutes, { uploads: services.uploads, auth: services.auth });
+      await v1.register(trackRoutes, { stats: services.companyStats });
+      await v1.register(companyAnalyticsRoutes, { stats: services.companyStats, companies: services.companies, auth: services.auth });
+      await v1.register(reviewInviteRoutes, { invites: services.invites, companies: services.companies, auth: services.auth });
+      await v1.register(contactRoutes, { notify: services.notify, ipSalt: env.IP_HASH_SALT });
       await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,

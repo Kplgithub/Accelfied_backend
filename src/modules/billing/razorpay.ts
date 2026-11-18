@@ -36,11 +36,12 @@ export class RazorpayClient {
     this.apiUrl = (config.apiUrl ?? 'https://api.razorpay.com').replace(/\/+$/, '');
   }
 
-  createPlan(body: { name: string; amount: number; description: string }): Promise<{ id: string }> {
+  /** `amount` is in the currency's smallest unit (paise, cents). */
+  createPlan(body: { name: string; amount: number; currency: string; description: string }): Promise<{ id: string }> {
     return this.call('POST', '/v1/plans', {
       period: 'monthly',
       interval: 1,
-      item: { name: body.name, amount: body.amount, currency: 'INR', description: body.description },
+      item: { name: body.name, amount: body.amount, currency: body.currency, description: body.description },
     });
   }
 

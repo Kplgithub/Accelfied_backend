@@ -8,6 +8,8 @@ const longText = (min: number) => z.string().trim().min(min).max(4000);
 export const createReviewBody = z
   .object({
     companySlug: z.string().max(100),
+    /** Token from a company's review invite email, when the reviewer came from one. */
+    invite: z.string().max(200).optional(),
     reviewer: z.object({
       name: z.string().trim().min(2).max(120),
       jobTitle: z.string().trim().min(2).max(120),

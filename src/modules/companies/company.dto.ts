@@ -25,6 +25,8 @@ export interface CompanyProfileDto extends Omit<CompanySummaryDto, 'rating'> {
   industries: string[];
   clients: string[];
   portfolio: Array<{ id: string; title: string; description: string; imageUrl: string; url: string; serviceSlug: string }>;
+  team: Array<{ id: string; name: string; role: string; photoUrl: string; linkedinUrl: string }>;
+  socials: { linkedin: string; facebook: string; instagram: string; x: string; youtube: string };
   rating: Company['rating'];
   publishedAt: string | null;
 }
@@ -84,6 +86,20 @@ export function toProfile(company: Company): CompanyProfileDto {
       url: item.url,
       serviceSlug: item.serviceSlug,
     })),
+    team: (company.team ?? []).map((member) => ({
+      id: member._id.toString(),
+      name: member.name,
+      role: member.role,
+      photoUrl: member.photoUrl,
+      linkedinUrl: member.linkedinUrl,
+    })),
+    socials: {
+      linkedin: company.socials?.linkedin ?? '',
+      facebook: company.socials?.facebook ?? '',
+      instagram: company.socials?.instagram ?? '',
+      x: company.socials?.x ?? '',
+      youtube: company.socials?.youtube ?? '',
+    },
     rating: {
       ...rating,
       average: round1(rating.average),

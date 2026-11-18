@@ -1,0 +1,190 @@
+import type { Mailer } from '../../lib/mailer.js';
+import { renderEmail } from './email-layout.js';
+
+interface Person {
+  email: string;
+  firstName?: string;
+}
+
+const hello = (person: Person) => (person.firstName ? `Hi ${person.firstName},` : 'Hello,');
+
+/**
+ * Every email Accelfied sends, in one place. Sending is queued (see MailQueue),
+ * so calling these never slows a request and never throws.
+ */
+export class NotificationService {
+  constructor(
+    private readonly mailer: Mailer,
+    private readonly websiteUrl: string,
+    /** Our own inbox for contact form messages. Empty turns those emails off. */
+    private readonly supportEmail = '',
+  ) {}
+
+  private link(path: string): string {
+    return `${this.websiteUrl.replace(/\/+$/, '')}${path}`;
+  }
+
+  private send(message: Parameters<typeof renderEmail>[0]): void {
+    this.mailer.send(renderEmail(message)).catch(() => undefined);
+  }
+
+  passwordReset(user: Person, token: string): void {
+    this.send({
+      to: user.email,
+      subject: 'Reset your Accelfied password',
+      heading: 'Set a new password',
+      paragraphs: [hello(user), 'Use the button below to set a new password. The link works for one hour.'],
+      button: { label: 'Set a new password', url: this.link(`/reset-password?token=${encodeURIComponent(token)}`) },
+      footnote: 'If you did not ask for this, you can ignore this email. Your password stays the same.',
+    });
+  }
+
+  verifyEmail(user: Person, token: string): void {
+    this.send({
+      to: user.email,
+      subject: 'Confirm your email for Accelfied',
+      heading: 'Confirm your email address',
+      paragraphs: [hello(user), 'Please confirm this is your email address so companies and clients know your account is real.'],
+      button: { label: 'Confirm my email', url: this.link(`/verify-email?token=${encodeURIComponent(token)}`) },
+      footnote: 'The link works for 3 days. If you did not create an Accelfied account, ignore this email.',
+    });
+  }
+
+  claimConfirm(workEmail: string, firstName: string, companyName: string, token: string): void {
+    this.send({
+      to: workEmail,
+      subject: `Confirm your claim for ${companyName}`,
+      heading: `Do you work at ${companyName}?`,
+      paragraphs: [
+        hello({ email: workEmail, firstName }),
+        `Someone asked to manage the ${companyName} listing on Accelfied using this work email. Confirm it was you, and our team will then check the request.`,
+      ],
+      button: { label: 'Yes, confirm my claim', url: this.link(`/claim/confirm?token=${encodeURIComponent(token)}`) },
+      footnote: 'The link works for 3 days. If this was not you, ignore this email and nothing will change.',
+    });
+  }
+
+  claimDecision(user: Person, companyName: string, slug: string, approved: boolean, note: string): void {
+    this.send({
+      to: user.email,
+      subject: approved ? `You now manage ${companyName} on Accelfied` : `Your claim for ${companyName}`,
+      heading: approved ? 'Your claim is approved' : 'We could not approve your claim',
+      paragraphs: approved
+        ? [hello(user), `The ${companyName} listing is now in your account. You can update the profile, reply to briefs and invite clients to review you.`]
+        : [hello(user), `We could not confirm that you manage ${companyName}.${note ? ` Our team noted: ${note}` : ''} Reply to this email if you think this is a mistake.`],
+      button: approved ? { label: 'Open my company dashboard', url: this.link('/dashboard/company') } : { label: 'View the profile', url: this.link(`/profile/${slug}`) },
+    });
+  }
+
+  listingDecision(owner: Person, companyName: string, slug: string, status: 'published' | 'rejected' | 'suspended', note = ''): void {
+    if (status === 'published') {
+      this.send({
+        to: owner.email,
+        subject: `${companyName} is live on Accelfied`,
+        heading: 'Your profile is live',
+        paragraphs: [
+          hello(owner),
+          `Our team checked ${companyName} and the profile is now live. Clients can find you, send briefs and review your work.`,
+          'Next step: invite two or three past clients to write a review. Companies with reviews get far more briefs.',
+        ],
+        button: { label: 'Invite clients to review you', url: this.link('/dashboard/company/reviews') },
+        footnote: `Your public profile: ${this.link(`/profile/${slug}`)}`,
+      });
+      return;
+    }
+    this.send({
+      to: owner.email,
+      subject: status === 'rejected' ? `About your ${companyName} listing` : `${companyName} is paused on Accelfied`,
+      heading: status === 'rejected' ? 'We could not approve your listing' : 'Your profile is paused',
+      paragraphs: [
+        hello(owner),
+        status === 'rejected'
+          ? `We could not approve ${companyName} as it was sent.${note ? ` Our team noted: ${note}` : ''}`
+          : `${companyName} is hidden from clients for now.${note ? ` Our team noted: ${note}` : ''}`,
+        'Reply to this email if you have questions.',
+      ],
+      button: { label: 'Open my company dashboard', url: this.link('/dashboard/company') },
+    });
+  }
+
+  reviewPublished(reviewer: Person, companyName: string, slug: string): void {
+    this.send({
+      to: reviewer.email,
+      subject: `Your review of ${companyName} is live`,
+      heading: 'Thank you, your review is published',
+      paragraphs: [hello(reviewer), `Our team checked your review of ${companyName} and it is now on their profile. It will help the next client choose well.`],
+      button: { label: 'See your review', url: this.link(`/profile/${slug}#reviews`) },
+    });
+  }
+
+  newReviewForCompany(owner: Person, companyName: string, rating: number, projectTitle: string): void {
+    this.send({
+      to: owner.email,
+      subject: `New ${rating.toFixed(1)} star review for ${companyName}`,
+      heading: 'You have a new client review',
+      paragraphs: [hello(owner), `A client review of ${companyName} for "${projectTitle}" is now live on your profile, rated ${rating.toFixed(1)} out of 5.`],
+      button: { label: 'See your reviews', url: this.link('/dashboard/company/reviews') },
+    });
+  }
+
+  newLead(owner: Person, companyName: string, lead: { serviceName: string; budget: string; description: string; clientName: string; clientEmail: string }, conversationId?: string): void {
+    this.send({
+      to: owner.email,
+      subject: `New project brief for ${companyName}: ${lead.serviceName}`,
+      heading: `${lead.clientName} sent you a brief`,
+      paragraphs: [hello(owner), `A client is looking for ${lead.serviceName}. Reply soon: clients usually pick from the first companies that answer.`],
+      quote: lead.description,
+      button: {
+        label: conversationId ? 'Reply in Accelfied' : 'Open the brief',
+        url: this.link(conversationId ? `/dashboard/messages/${conversationId}` : '/dashboard/company/requests'),
+      },
+      replyTo: lead.clientEmail,
+      footnote: `You can also reply to this email to write to ${lead.clientName} directly.`,
+    });
+  }
+
+  newMessage(recipient: Person, senderName: string, preview: string, conversationId: string): void {
+    this.send({
+      to: recipient.email,
+      subject: `New message from ${senderName}`,
+      heading: `${senderName} sent you a message`,
+      paragraphs: [hello(recipient)],
+      quote: preview.length > 600 ? `${preview.slice(0, 600)}…` : preview,
+      button: { label: 'Read and reply', url: this.link(`/dashboard/messages/${conversationId}`) },
+      footnote: 'We email you about new messages only when you have none unread, so you will not get one email per message.',
+    });
+  }
+
+  reviewInvite(to: { email: string; name: string }, companyName: string, token: string, slug: string, personalNote: string): void {
+    this.send({
+      to: to.email,
+      subject: `${companyName} asked for your review`,
+      heading: `How was working with ${companyName}?`,
+      paragraphs: [
+        `Hi ${to.name},`,
+        `${companyName} asked you to share an honest review of your project with them on Accelfied. It takes about five minutes and helps other businesses choose the right partner.`,
+      ],
+      quote: personalNote || undefined,
+      button: { label: 'Write my review', url: this.link(`/write-a-review?company=${encodeURIComponent(slug)}&invite=${encodeURIComponent(token)}`) },
+      footnote: 'Our team checks every review before it is published. Your contact details are never shown on the site.',
+    });
+  }
+
+  contactMessage(message: { name: string; email: string; phone: string; topic: string; company: string; body: string }): void {
+    if (!this.supportEmail) return;
+    this.send({
+      to: this.supportEmail,
+      subject: `Contact form: ${message.topic} from ${message.name}`,
+      heading: `${message.name} wrote through the contact page`,
+      paragraphs: [
+        `Email: ${message.email}`,
+        `Phone: ${message.phone || 'Not given'}`,
+        `Company: ${message.company || 'Not given'}`,
+        `Topic: ${message.topic}`,
+      ],
+      quote: message.body,
+      replyTo: message.email,
+      footnote: 'Reply to this email to answer them directly. The message is also in the admin panel.',
+    });
+  }
+}

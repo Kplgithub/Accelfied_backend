@@ -43,6 +43,25 @@ const envSchema = z.object({
   SELLER_LEGAL_NAME: z.string().default('Accelfied'),
   SELLER_GSTIN: z.string().default(''),
   SELLER_ADDRESS: z.string().default(''),
+  /**
+   * Email. `log` writes emails to the log (nothing is sent). `smtp` sends through
+   * any SMTP provider (Zoho ZeptoMail, Amazon SES, Resend, Brevo, Google Workspace...).
+   */
+  MAIL_DRIVER: z.enum(['log', 'smtp']).default('log'),
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  /** true for port 465. */
+  SMTP_SECURE: booleanString,
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
+  /** Sender, for example: Accelfied <no-reply@accelfied.com> */
+  MAIL_FROM: z.string().default('Accelfied <no-reply@accelfied.com>'),
+  /** Our inbox for contact form messages. Empty turns those emails off (they are still saved). */
+  SUPPORT_EMAIL: z.string().default(''),
+  /** Uploaded pictures. Keep this folder outside the deployed code so deploys never remove it. */
+  UPLOAD_DIR: z.string().default('uploads'),
+  /** Public address of that folder. Defaults to <WEBSITE_URL>/uploads, which the website forwards here. */
+  UPLOAD_PUBLIC_URL: z.string().url().optional(),
   /** Optional. The website's /api/revalidate endpoint and its shared secret. */
   WEBSITE_REVALIDATE_URL: z.string().url().optional(),
   WEBSITE_REVALIDATE_SECRET: z.string().min(16).optional(),
@@ -50,11 +69,20 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
+/** Settings that only make sense together are checked here. */
+function checkCombinations(env: Env): string[] {
+  const problems: string[] = [];
+  if (env.MAIL_DRIVER === 'smtp' && !env.SMTP_HOST) problems.push('SMTP_HOST: required when MAIL_DRIVER=smtp');
+  return problems;
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);
   if (!parsed.success) {
     const details = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('\n');
     throw new Error(`Invalid environment configuration:\n${details}`);
   }
+  const problems = checkCombinations(parsed.data);
+  if (problems.length) throw new Error(`Invalid environment configuration:\n${problems.join('\n')}`);
   return parsed.data;
 }

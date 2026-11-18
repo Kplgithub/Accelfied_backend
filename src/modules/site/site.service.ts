@@ -31,6 +31,20 @@ export const siteSettingsBody = z.object({
       address: z.string().trim().max(300).default(''),
     })
     .default({ email: '', phone: '', address: '' }),
+  /** Business details printed on the legal pages (privacy, terms, refunds). */
+  legal: z
+    .object({
+      companyName: z.string().trim().max(160).default(''),
+      grievanceOfficer: z.string().trim().max(120).default(''),
+      grievanceEmail: z.string().trim().max(200).default(''),
+      jurisdictionCity: z.string().trim().max(80).default(''),
+      updatedOn: z
+        .string()
+        .trim()
+        .refine((value) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value), 'Use YYYY-MM-DD')
+        .default(''),
+    })
+    .default({ companyName: '', grievanceOfficer: '', grievanceEmail: '', jurisdictionCity: '', updatedOn: '' }),
   seo: z
     .object({
       home: seoEntry.default({ title: '', description: '' }),

@@ -21,7 +21,7 @@ export type ExportType = (typeof EXPORT_TYPES)[number];
 export interface Series {
   key: string;
   label: string;
-  unit: 'count' | 'paise';
+  unit: 'count' | 'cents';
   points: Array<{ bucket: string; value: number }>;
   total: number;
 }
@@ -43,7 +43,7 @@ export class AdminConsoleService {
     }
     const filtered = Object.keys(query).length > 0;
     const [rows, total] = await Promise.all([
-      UserModel.find(query, { identities: 1, email: 1, firstName: 1, lastName: 1, accountType: 1, status: 1, lastLoginAt: 1, createdAt: 1, passwordHash: 1 }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean<User[]>(),
+      UserModel.find(query, { identities: 1, email: 1, firstName: 1, lastName: 1, accountType: 1, status: 1, lastLoginAt: 1, emailVerifiedAt: 1, createdAt: 1, passwordHash: 1 }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean<User[]>(),
       filtered ? UserModel.countDocuments(query).maxTimeMS(5_000) : UserModel.estimatedDocumentCount(),
     ]);
     return toPage(rows.map(toAdminUser), total, page, limit);
@@ -161,7 +161,7 @@ export class AdminConsoleService {
         series('companies', 'New listings', companies),
         series('reviews', 'Reviews sent', reviews),
         series('leads', 'Client briefs', leads),
-        series('revenue', 'Revenue', revenue, 'paise'),
+        series('revenue', 'Revenue', revenue, 'cents'),
       ],
       breakdowns: {
         leadServices: leadServices.map((row) => ({ label: row._id || 'Other', value: row.value })),
@@ -212,7 +212,7 @@ const str = (row: Row, path: string) => {
   return value === undefined || value === null ? '' : value instanceof Date ? value.toISOString() : String(value);
 };
 const num = (row: Row, path: string) => Number(get(row, path) ?? 0);
-const rupees = (row: Row, path: string) => Math.round(num(row, path)) / 100;
+const money = (row: Row, path: string) => Math.round(num(row, path)) / 100;
 
 const EXPORTS: Record<ExportType, ExportSpec> = {
   users: {
@@ -254,8 +254,8 @@ const EXPORTS: Record<ExportType, ExportSpec> = {
     model: () => InvoiceModel,
     dateField: 'paidAt',
     withCompany: true,
-    columns: [['paidAt', 'Paid on'], ['number', 'Invoice no.'], ['company', 'Company'], ['billedTo', 'Billed to'], ['gstin', 'Buyer GSTIN'], ['taxable', 'Taxable (INR)'], ['cgst', 'CGST (INR)'], ['sgst', 'SGST (INR)'], ['igst', 'IGST (INR)'], ['total', 'Total (INR)'], ['payment', 'Razorpay payment']],
-    row: (r, company) => ({ paidAt: str(r, 'paidAt'), number: str(r, 'number'), company, billedTo: str(r, 'billedTo.name'), gstin: str(r, 'billedTo.gstin'), taxable: rupees(r, 'taxable'), cgst: rupees(r, 'cgst'), sgst: rupees(r, 'sgst'), igst: rupees(r, 'igst'), total: rupees(r, 'total'), payment: str(r, 'razorpayPaymentId') }),
+    columns: [['paidAt', 'Paid on'], ['number', 'Invoice no.'], ['company', 'Company'], ['billedTo', 'Billed to'], ['gstin', 'Buyer GSTIN'], ['taxable', 'Taxable (USD)'], ['cgst', 'CGST (USD)'], ['sgst', 'SGST (USD)'], ['igst', 'IGST (USD)'], ['total', 'Total (USD)'], ['payment', 'Razorpay payment']],
+    row: (r, company) => ({ paidAt: str(r, 'paidAt'), number: str(r, 'number'), company, billedTo: str(r, 'billedTo.name'), gstin: str(r, 'billedTo.gstin'), taxable: money(r, 'taxable'), cgst: money(r, 'cgst'), sgst: money(r, 'sgst'), igst: money(r, 'igst'), total: money(r, 'total'), payment: str(r, 'razorpayPaymentId') }),
   },
   verifications: {
     title: 'Verified checks',
@@ -309,6 +309,7 @@ function toAdminUser(row: User) {
     // The hash itself never leaves this function.
     signIn: [...(row.passwordHash ? ['email'] : []), ...(row.identities ?? []).map((identity) => identity.provider)],
     lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
+    emailVerified: Boolean(row.emailVerifiedAt),
     createdAt: row.createdAt.toISOString(),
   };
 }

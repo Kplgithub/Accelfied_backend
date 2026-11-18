@@ -46,12 +46,12 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminDeps> = async (app, { compa
     {
       schema: {
         params: z.object({ id: objectId }),
-        body: z.object({ status: z.enum(COMPANY_STATUSES), verified: z.boolean().optional() }),
+        body: z.object({ status: z.enum(COMPANY_STATUSES), verified: z.boolean().optional(), note: z.string().max(1000).optional() }),
       },
     },
     async (request, reply) => {
       // Approval puts a listing live. The Verified badge is separate: it comes with the paid Verified plan.
-      await companies.setStatus(request.params.id, request.body.status, request.body.verified);
+      await companies.setStatus(request.params.id, request.body.status, request.body.verified, request.body.note);
       return reply.code(204).send();
     },
   );
