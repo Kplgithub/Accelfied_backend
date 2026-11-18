@@ -37,17 +37,17 @@ export class RazorpayClient {
   }
 
   /** `amount` is in the currency's smallest unit (paise, cents). */
-  createPlan(body: { name: string; amount: number; currency: string; description: string }): Promise<{ id: string }> {
+  createPlan(body: { name: string; amount: number; currency: string; description: string; period: 'monthly' | 'yearly' }): Promise<{ id: string }> {
     return this.call('POST', '/v1/plans', {
-      period: 'monthly',
+      period: body.period,
       interval: 1,
       item: { name: body.name, amount: body.amount, currency: body.currency, description: body.description },
     });
   }
 
-  createSubscription(planId: string, notes: Record<string, string>): Promise<RazorpaySubscription> {
-    // Ten years of monthly charges; the company can cancel at any time.
-    return this.call('POST', '/v1/subscriptions', { plan_id: planId, total_count: 120, customer_notify: 1, notes });
+  /** `totalCount` is how many charges Razorpay may take; the company can cancel at any time. */
+  createSubscription(planId: string, totalCount: number, notes: Record<string, string>): Promise<RazorpaySubscription> {
+    return this.call('POST', '/v1/subscriptions', { plan_id: planId, total_count: totalCount, customer_notify: 1, notes });
   }
 
   getSubscription(id: string): Promise<RazorpaySubscription> {

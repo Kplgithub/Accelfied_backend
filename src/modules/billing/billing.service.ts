@@ -5,6 +5,8 @@ import type { CompanyService } from '../companies/company.service.js';
 import {
   InvoiceModel,
   PAYING_STATUSES,
+  type Interval,
+  type Product,
   SettingModel,
   SubscriptionModel,
   VerificationModel,
@@ -17,12 +19,36 @@ import {
 import type { ConfirmBody, VerificationBody } from './billing.schemas.js';
 import type { RazorpayClient, RazorpayPayment, RazorpaySubscription } from './razorpay.js';
 
-/** Accelfied Verified: $59 a month, 18% GST included. Amounts in cents. */
+export type PlanKey = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly';
+
+interface PlanDef {
+  key: PlanKey;
+  product: Product;
+  interval: Interval;
+  name: string;
+  /** Total charged, GST included, in cents. */
+  total: number;
+  /** How the plan is described on Razorpay. */
+  description: string;
+}
+
+/** Everything a company can pay for. Prices include 18% GST and are in US cents. */
+export const PLANS: Record<PlanKey, PlanDef> = {
+  'verified-monthly': { key: 'verified-monthly', product: 'verified', interval: 'monthly', name: 'Accelfied Verified', total: 5_900, description: '$59 a month, GST included' },
+  'verified-yearly': { key: 'verified-yearly', product: 'verified', interval: 'yearly', name: 'Accelfied Verified', total: 59_000, description: '$590 a year, GST included' },
+  'sponsor-monthly': { key: 'sponsor-monthly', product: 'sponsor', interval: 'monthly', name: 'Accelfied Sponsored listing', total: 2_900, description: '$29 a month per directory page, GST included' },
+};
+const PLAN_CURRENCY = 'USD' as const;
+const GST_RATE = 0.18;
+/** Charges Razorpay may take before a subscription ends: ten years either way. */
+const TOTAL_COUNT: Record<Interval, number> = { monthly: 120, yearly: 10 };
+
+/** Accelfied Verified, monthly: $59 a month, 18% GST included. Amounts in cents. */
 export const VERIFIED_PLAN = {
-  name: 'Accelfied Verified',
-  currency: 'USD' as const,
-  total: 5_900,
-  gstRate: 0.18,
+  name: PLANS['verified-monthly'].name,
+  currency: PLAN_CURRENCY,
+  total: PLANS['verified-monthly'].total,
+  gstRate: GST_RATE,
   /** The part of the price before GST, as the invoice shows it. */
   get taxable() {
     return Math.round(this.total / (1 + this.gstRate));
@@ -32,15 +58,19 @@ export const VERIFIED_PLAN = {
   },
 };
 
-type PlanDto = { name: string; taxable: number; gst: number; total: number; gstRate: number; currency: string };
-const planDto = (): PlanDto => ({
-  name: VERIFIED_PLAN.name,
-  taxable: VERIFIED_PLAN.taxable,
-  gst: VERIFIED_PLAN.gst,
-  total: VERIFIED_PLAN.total,
-  gstRate: VERIFIED_PLAN.gstRate,
-  currency: VERIFIED_PLAN.currency,
-});
+export type PlanDto = { name: string; taxable: number; gst: number; total: number; gstRate: number; currency: string; interval: Interval };
+export const planDto = (key: PlanKey = 'verified-monthly'): PlanDto => {
+  const plan = PLANS[key];
+  const taxable = Math.round(plan.total / (1 + GST_RATE));
+  return { name: plan.name, taxable, gst: plan.total - taxable, total: plan.total, gstRate: GST_RATE, currency: PLAN_CURRENCY, interval: plan.interval };
+};
+
+const verifiedPlanKey = (interval: Interval | undefined): PlanKey => (interval === 'yearly' ? 'verified-yearly' : 'verified-monthly');
+const planOf = (subscription: Pick<Subscription, 'product' | 'interval'>): PlanDef =>
+  subscription.product === 'sponsor' ? PLANS['sponsor-monthly'] : PLANS[verifiedPlanKey(subscription.interval)];
+
+/** Verified subscriptions; ones made before sponsored places existed have no product. */
+const VERIFIED_ONLY = { product: { $ne: 'sponsor' } } as const;
 
 export interface Seller {
   legalName: string;
@@ -51,17 +81,25 @@ export interface Seller {
 export interface BillingDto {
   enabled: boolean;
   keyId: string | null;
+  /** The monthly plan; `plans` has both billing periods. */
   plan: PlanDto;
+  plans: Record<Interval, PlanDto>;
   company: { id: string; name: string; status: string; verified: boolean } | null;
-  subscription: { id: string; status: SubscriptionStatus; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
+  subscription: { id: string; status: SubscriptionStatus; interval: Interval; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
   verification: (Omit<Verification, '_id' | 'companyId' | 'submittedAt' | 'decidedAt'> & { submittedAt: string; decidedAt: string | null }) | null;
-  invoices: Array<{ id: string; number: string; total: number; currency: string; paidAt: string; periodStart: string | null; periodEnd: string | null }>;
+  invoices: Array<{ id: string; number: string; description: string; total: number; currency: string; paidAt: string; periodStart: string | null; periodEnd: string | null }>;
 }
+
+type Listener = (subscription: Subscription) => Promise<void>;
 
 type OwnedBasics = { _id: Types.ObjectId; name: string; status: string; verified: boolean };
 
-/** Razorpay plans cannot change price, so the setting is per price: a new price creates a new plan. */
-const PLAN_SETTING = `razorpay.verifiedPlanId.${VERIFIED_PLAN.currency}${VERIFIED_PLAN.total}`;
+/**
+ * Razorpay plans cannot change price, so the setting is per plan and price: a new price creates a new plan.
+ * The monthly Verified plan keeps the key it had before other plans existed.
+ */
+const planSetting = (plan: PlanDef) =>
+  plan.key === 'verified-monthly' ? `razorpay.verifiedPlanId.${PLAN_CURRENCY}${plan.total}` : `razorpay.planId.${plan.key}.${PLAN_CURRENCY}${plan.total}`;
 const toDate = (unix: number | null | undefined) => (unix ? new Date(unix * 1000) : null);
 
 /**
@@ -77,21 +115,36 @@ export class BillingService {
     private readonly planId?: string,
   ) {}
 
+  private readonly listeners: Listener[] = [];
+
+  /** Sponsored places hear about their subscriptions here, so billing does not depend on them. */
+  onSponsorChange(listener: Listener): void {
+    this.listeners.push(listener);
+  }
+
   get enabled(): boolean {
     return this.razorpay !== null;
   }
 
   /** What the admin sees on the plan settings page. Secrets are never returned. */
   async settingsForAdmin() {
-    const storedPlan = await SettingModel.findById(PLAN_SETTING).lean<{ value?: string }>();
+    const keys = Object.keys(PLANS) as PlanKey[];
+    const stored = await SettingModel.find({ _id: { $in: keys.map((key) => planSetting(PLANS[key])) } }).lean<Array<{ _id: string; value?: string }>>();
+    const storedId = (key: PlanKey) => stored.find((row) => row._id === planSetting(PLANS[key]))?.value ?? '';
     const keyId = this.razorpay?.config.keyId ?? '';
     return {
       enabled: this.enabled,
       mode: keyId.startsWith('rzp_live_') ? 'live' : keyId ? 'test' : 'off',
       keyId: keyId ? `${keyId.slice(0, 12)}…` : '',
       webhookConfigured: Boolean(this.razorpay?.config.webhookSecret),
-      planId: this.planId ?? storedPlan?.value ?? '',
+      planId: this.planId ?? storedId('verified-monthly'),
       plan: planDto(),
+      plans: keys.map((key) => ({
+        key,
+        product: PLANS[key].product,
+        ...planDto(key),
+        planId: key === 'verified-monthly' && this.planId ? this.planId : storedId(key),
+      })),
       seller: this.seller,
     };
   }
@@ -109,11 +162,13 @@ export class BillingService {
       enabled: this.enabled,
       keyId: this.razorpay?.config.keyId ?? null,
       plan: planDto(),
+      plans: { monthly: planDto('verified-monthly'), yearly: planDto('verified-yearly') },
       company: company ? { id: company._id.toString(), name: company.name, status: company.status, verified: company.verified } : null,
       subscription: subscription
         ? {
             id: subscription.razorpayId,
             status: subscription.status,
+            interval: subscription.interval ?? 'monthly',
             currentEnd: subscription.currentEnd?.toISOString() ?? null,
             cancelAtCycleEnd: subscription.cancelAtCycleEnd,
           }
@@ -134,6 +189,7 @@ export class BillingService {
       invoices: invoices.map((invoice) => ({
         id: invoice._id.toString(),
         number: invoice.number,
+        description: invoice.description,
         total: invoice.total,
         currency: invoice.currency ?? 'INR',
         paidAt: invoice.paidAt.toISOString(),
@@ -144,25 +200,50 @@ export class BillingService {
   }
 
   /** Starts a subscription; the website then opens Razorpay Checkout with its id. */
-  async subscribe(userId: string): Promise<{ subscriptionId: string; keyId: string }> {
+  async subscribe(userId: string, interval: Interval = 'monthly'): Promise<{ subscriptionId: string; keyId: string }> {
     const razorpay = this.requireRazorpay();
     const company = await this.ownedCompany(userId, true);
     if (company.status !== 'published') throw conflict('Your listing must be live before you can join Verified.');
     const current = await this.latestSubscription(company._id);
     if (current && PAYING_STATUSES.includes(current.status)) throw conflict('Your company is already on the Verified plan.');
     // Reuse a subscription that was created but never paid, so retries do not pile up.
-    if (current?.status === 'created') return { subscriptionId: current.razorpayId, keyId: razorpay.config.keyId };
+    if (current?.status === 'created' && (current.interval ?? 'monthly') === interval) return { subscriptionId: current.razorpayId, keyId: razorpay.config.keyId };
+    return this.startSubscription(company._id, userId, verifiedPlanKey(interval));
+  }
 
-    const subscription = await razorpay.createSubscription(await this.ensurePlan(), { companyId: company._id.toString(), userId });
+  /** Creates a Razorpay subscription for one of our plans and records it. Checkout then takes the first payment. */
+  async startSubscription(
+    companyId: Types.ObjectId,
+    userId: string,
+    key: PlanKey,
+    page?: { pageKey: string; pageLabel: string },
+  ): Promise<{ subscriptionId: string; keyId: string }> {
+    const razorpay = this.requireRazorpay();
+    const plan = PLANS[key];
+    const notes: Record<string, string> = { companyId: companyId.toString(), userId, plan: key, ...(page ? { page: page.pageKey } : {}) };
+    const subscription = await razorpay.createSubscription(await this.ensurePlan(plan), TOTAL_COUNT[plan.interval], notes);
     await SubscriptionModel.create({
-      companyId: company._id,
+      companyId,
       userId,
       razorpayId: subscription.id,
       status: subscription.status as SubscriptionStatus,
       currentStart: toDate(subscription.current_start),
       currentEnd: toDate(subscription.current_end),
+      product: plan.product,
+      interval: plan.interval,
+      ...page,
     });
     return { subscriptionId: subscription.id, keyId: razorpay.config.keyId };
+  }
+
+  /** Stops a subscription at the end of the paid period. */
+  async cancelAtPeriodEnd(subscription: Pick<Subscription, '_id' | 'razorpayId'>): Promise<void> {
+    await this.requireRazorpay().cancelSubscription(subscription.razorpayId);
+    await SubscriptionModel.updateOne({ _id: subscription._id }, { $set: { cancelAtCycleEnd: true } });
+  }
+
+  get keyId(): string | null {
+    return this.razorpay?.config.keyId ?? null;
   }
 
   /** Called with what Checkout returns after the first payment. */
@@ -183,12 +264,11 @@ export class BillingService {
   }
 
   async cancel(userId: string): Promise<void> {
-    const razorpay = this.requireRazorpay();
+    this.requireRazorpay();
     const company = await this.ownedCompany(userId, true);
     const current = await this.latestSubscription(company._id);
     if (!current || !PAYING_STATUSES.includes(current.status)) throw conflict('There is no active plan to cancel.');
-    await razorpay.cancelSubscription(current.razorpayId);
-    await SubscriptionModel.updateOne({ _id: current._id }, { $set: { cancelAtCycleEnd: true } });
+    await this.cancelAtPeriodEnd(current);
   }
 
   async submitVerification(userId: string, body: VerificationBody): Promise<void> {
@@ -259,7 +339,9 @@ export class BillingService {
       { $set: { status: remote.status, currentStart: toDate(remote.current_start), currentEnd: toDate(remote.current_end) } },
       { returnDocument: 'after' },
     ).lean<Subscription>();
-    if (local) await this.syncBadge(local.companyId);
+    if (!local) return;
+    if (local.product === 'sponsor') await Promise.all(this.listeners.map((listener) => listener(local)));
+    else await this.syncBadge(local.companyId);
   }
 
   /** One invoice per payment; the webhook and the checkout confirmation may both report it. */
@@ -275,7 +357,8 @@ export class BillingService {
     const buyerGstin = verification?.gstin ?? '';
     // Same state: CGST and SGST at 9% each. Different or unknown state: IGST at 18%.
     const intraState = Boolean(this.seller.gstin && buyerGstin && this.seller.gstin.slice(0, 2) === buyerGstin.slice(0, 2));
-    const taxable = Math.round(payment.amount / (1 + VERIFIED_PLAN.gstRate));
+    const taxable = Math.round(payment.amount / (1 + GST_RATE));
+    const plan = planOf(local);
     const gst = payment.amount - taxable;
     const half = Math.floor(gst / 2);
     try {
@@ -284,13 +367,13 @@ export class BillingService {
         number: await this.nextInvoiceNumber(paidAt),
         razorpayPaymentId: payment.id,
         razorpaySubscriptionId: subscription.id,
-        description: `${VERIFIED_PLAN.name}, monthly plan`,
+        description: local.product === 'sponsor' ? `${plan.name}: ${local.pageLabel ?? 'directory page'}, monthly` : `${plan.name}, ${plan.interval} plan`,
         taxable,
         cgst: intraState ? half : 0,
         sgst: intraState ? gst - half : 0,
         igst: intraState ? 0 : gst,
         total: payment.amount,
-        currency: payment.currency || VERIFIED_PLAN.currency,
+        currency: payment.currency || PLAN_CURRENCY,
         billedTo: {
           name: verification?.legalName ?? company?.name ?? 'Company',
           gstin: buyerGstin,
@@ -324,22 +407,28 @@ export class BillingService {
     return `AF/${fy}/${String(counter?.seq ?? 1).padStart(5, '0')}`;
   }
 
-  private async ensurePlan(): Promise<string> {
-    if (this.planId) return this.planId;
-    const saved = await SettingModel.findById(PLAN_SETTING).lean<{ value?: string }>();
+  /** The Razorpay plan id for one of our plans, made on first use. RAZORPAY_PLAN_ID overrides the monthly Verified plan. */
+  private async ensurePlan(plan: PlanDef): Promise<string> {
+    if (plan.key === 'verified-monthly' && this.planId) return this.planId;
+    const setting = planSetting(plan);
+    const saved = await SettingModel.findById(setting).lean<{ value?: string }>();
     if (saved?.value) return saved.value;
-    const plan = await this.requireRazorpay().createPlan({
-      name: VERIFIED_PLAN.name,
-      amount: VERIFIED_PLAN.total,
-      currency: VERIFIED_PLAN.currency,
-      description: '$59 a month, GST included',
+    const created = await this.requireRazorpay().createPlan({
+      name: plan.name,
+      amount: plan.total,
+      currency: PLAN_CURRENCY,
+      description: plan.description,
+      period: plan.interval,
     });
-    await SettingModel.updateOne({ _id: PLAN_SETTING }, { $set: { value: plan.id } }, { upsert: true });
-    return plan.id;
+    // Two first payments at once could both create a plan; the first id saved wins and the other plan is never used.
+    const stored = await SettingModel.findOneAndUpdate({ _id: setting }, { $setOnInsert: { value: created.id } }, { upsert: true, returnDocument: 'after' }).lean<{
+      value?: string;
+    }>();
+    return stored?.value ?? created.id;
   }
 
   private latestSubscription(companyId: Types.ObjectId): Promise<Subscription | null> {
-    return SubscriptionModel.findOne({ companyId }).sort({ createdAt: -1, _id: -1 }).lean<Subscription>();
+    return SubscriptionModel.findOne({ companyId, ...VERIFIED_ONLY }).sort({ createdAt: -1, _id: -1 }).lean<Subscription>();
   }
 
   private async ownedCompany(userId: string, required: true): Promise<OwnedBasics>;

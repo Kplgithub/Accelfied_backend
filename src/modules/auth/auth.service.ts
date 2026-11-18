@@ -45,6 +45,12 @@ export class AuthService {
     private readonly notify: NotificationService,
   ) {}
 
+  /** Without an email provider nobody can confirm an address, so no one is asked to. */
+  private toDto(user: Parameters<typeof toUserDto>[0]) {
+    const dto = toUserDto(user);
+    return this.notify.delivers ? dto : { ...dto, emailVerified: true };
+  }
+
   async register(body: RegisterBody, meta: SessionMeta): Promise<IssuedSession> {
     const passwordHash = await hashPassword(body.password);
     try {
@@ -96,7 +102,7 @@ export class AuthService {
     const user = await UserModel.findOne({ _id: session.userId, status: 'active' }).lean<User>();
     if (!user) return null;
 
-    const dto = toUserDto(user);
+    const dto = this.toDto(user);
     const ttl = Math.min(SESSION_CACHE_SECONDS, Math.floor((session.expiresAt.getTime() - Date.now()) / 1000));
     if (ttl > 0) await this.cache.set(key, { user: dto, expiresAt: session.expiresAt.getTime() } satisfies CachedSession, ttl);
     return { user: dto, tokenHash };
@@ -191,7 +197,7 @@ export class AuthService {
     ).lean<User>();
     if (!user) throw unauthorized();
     await this.cache.del(sessionKey(tokenHash));
-    return toUserDto(user);
+    return this.toDto(user);
   }
 
   /**
@@ -257,7 +263,7 @@ export class AuthService {
     const { token, hash } = newToken();
     const expiresAt = new Date(Date.now() + (remember ? SESSION_REMEMBER_MS : SESSION_SHORT_MS));
     await SessionModel.create({ tokenHash: hash, userId: user._id, expiresAt, userAgent: meta.userAgent.slice(0, 300), ipHash: meta.ipHash });
-    return { token, expiresAt: expiresAt.toISOString(), user: toUserDto(user) };
+    return { token, expiresAt: expiresAt.toISOString(), user: this.toDto(user) };
   }
 
   private async endAllSessions(userId: Types.ObjectId, except?: string): Promise<void> {

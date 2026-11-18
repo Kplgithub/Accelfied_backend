@@ -96,7 +96,7 @@ export class AdminConsoleService {
       ReviewModel.find({ companyId: company._id }, { content: 0 }).sort({ createdAt: -1 }).limit(50).lean(),
       LeadModel.countDocuments({ companyId: company._id }),
       LeadModel.find({ companyId: company._id }, { ipHash: 0 }).sort({ createdAt: -1 }).limit(20).lean(),
-      SubscriptionModel.findOne({ companyId: company._id }).sort({ createdAt: -1, _id: -1 }).lean(),
+      SubscriptionModel.findOne({ companyId: company._id, product: { $ne: 'sponsor' } }).sort({ createdAt: -1, _id: -1 }).lean(),
       InvoiceModel.find({ companyId: company._id }).sort({ paidAt: -1, _id: -1 }).limit(36).lean(),
       VerificationModel.findOne({ companyId: company._id }).lean(),
       ClaimModel.find({ companyId: company._id }).sort({ createdAt: -1 }).limit(20).lean(),

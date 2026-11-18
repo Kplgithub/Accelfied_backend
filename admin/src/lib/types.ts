@@ -253,7 +253,28 @@ export interface BillingSettings {
   webhookConfigured: boolean;
   planId: string;
   plan: { name: string; taxable: number; gst: number; total: number; gstRate: number };
+  plans: Array<{
+    key: 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly';
+    product: 'verified' | 'sponsor';
+    interval: 'monthly' | 'yearly';
+    name: string;
+    taxable: number;
+    gst: number;
+    total: number;
+    gstRate: number;
+    planId: string;
+  }>;
   seller: { legalName: string; gstin: string; address: string };
+}
+
+export interface ActiveSponsorship {
+  pageKey: string;
+  pageLabel: string;
+  company: { slug: string; name: string } | null;
+  status: string;
+  currentEnd: string | null;
+  cancelAtCycleEnd: boolean;
+  since: string;
 }
 
 export interface ReviewReportItem {

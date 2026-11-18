@@ -55,6 +55,8 @@ import { CompanyStatsService } from './modules/company-stats/company-stats.servi
 import { reviewInviteRoutes } from './modules/review-invites/review-invite.routes.js';
 import { ReviewInviteService } from './modules/review-invites/review-invite.service.js';
 import { contactRoutes } from './modules/contact/contact.routes.js';
+import { sponsoredRoutes, sponsorshipRoutes } from './modules/sponsorships/sponsorship.routes.js';
+import { SponsorshipService } from './modules/sponsorships/sponsorship.service.js';
 
 export interface Services {
   cache: Cache;
@@ -80,6 +82,7 @@ export interface Services {
   uploads: UploadService;
   companyStats: CompanyStatsService;
   invites: ReviewInviteService;
+  sponsorships: SponsorshipService;
 }
 
 export interface ServiceOptions {
@@ -126,9 +129,10 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const shortlist = new ShortlistService();
   const uploads = new UploadService(options.storage ?? new MemoryStorage());
   const companyStats = new CompanyStatsService(options.log);
+  const sponsorships = new SponsorshipService(cache, billing, website);
   return {
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
-    notify, messages, shortlist, uploads, companyStats, invites, seoStates,
+    notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships,
   };
 }
 
@@ -248,6 +252,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(companyAnalyticsRoutes, { stats: services.companyStats, companies: services.companies, auth: services.auth });
       await v1.register(reviewInviteRoutes, { invites: services.invites, companies: services.companies, auth: services.auth });
       await v1.register(contactRoutes, { notify: services.notify, ipSalt: env.IP_HASH_SALT });
+      await v1.register(sponsoredRoutes, { sponsorships: services.sponsorships });
+      await v1.register(sponsorshipRoutes, { sponsorships: services.sponsorships, auth: services.auth });
       await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,
@@ -257,6 +263,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         leads: services.leads,
         claims: services.claims,
         billing: services.billing,
+        sponsorships: services.sponsorships,
         blog: services.blog,
         blogStats: services.blogStats,
         blogImages: services.blogImages,
