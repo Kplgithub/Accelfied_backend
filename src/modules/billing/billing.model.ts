@@ -6,6 +6,12 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 /** States in which the company is paying, or Razorpay is still retrying a charge. */
 export const PAYING_STATUSES: readonly SubscriptionStatus[] = ['authenticated', 'active', 'pending'];
 
+/** What a subscription pays for: the Verified plan, or a sponsored place on one directory page. */
+export const PRODUCTS = ['verified', 'sponsor'] as const;
+export type Product = (typeof PRODUCTS)[number];
+export const INTERVALS = ['monthly', 'yearly'] as const;
+export type Interval = (typeof INTERVALS)[number];
+
 const subscriptionSchema = new Schema(
   {
     companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true },
@@ -15,11 +21,19 @@ const subscriptionSchema = new Schema(
     currentStart: { type: Date },
     currentEnd: { type: Date },
     cancelAtCycleEnd: { type: Boolean, default: false },
+    /** Subscriptions made before sponsored places and yearly billing have neither field: they are Verified, monthly. */
+    product: { type: String, enum: PRODUCTS, default: 'verified' },
+    interval: { type: String, enum: INTERVALS, default: 'monthly' },
+    /** Sponsored places only: the directory page, such as "web-development:IN:pune", and its readable name. */
+    pageKey: { type: String },
+    pageLabel: { type: String },
   },
   { timestamps: true },
 );
 subscriptionSchema.index({ companyId: 1, createdAt: -1 });
 subscriptionSchema.index({ status: 1 });
+// Who holds the sponsored places on a page.
+subscriptionSchema.index({ pageKey: 1, status: 1, createdAt: 1 }, { partialFilterExpression: { product: 'sponsor' } });
 
 export interface Subscription {
   _id: Types.ObjectId;
@@ -30,6 +44,10 @@ export interface Subscription {
   currentStart?: Date | null;
   currentEnd?: Date | null;
   cancelAtCycleEnd: boolean;
+  product?: Product;
+  interval?: Interval;
+  pageKey?: string;
+  pageLabel?: string;
   createdAt: Date;
 }
 export const SubscriptionModel = model('Subscription', subscriptionSchema);

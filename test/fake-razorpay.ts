@@ -2,8 +2,8 @@ import { createHmac } from 'node:crypto';
 
 /** In-memory stand-in for the parts of the Razorpay API the Verified plan uses. */
 export class FakeRazorpay {
-  plans: Array<{ id: string; amount: number; currency: string }> = [];
-  subscriptions = new Map<string, { id: string; status: string; plan_id: string; current_start: number | null; current_end: number | null }>();
+  plans: Array<{ id: string; amount: number; currency: string; period: string }> = [];
+  subscriptions = new Map<string, { id: string; status: string; plan_id: string; total_count: number; current_start: number | null; current_end: number | null }>();
   payments = new Map<string, { id: string; amount: number; currency: string; status: string; created_at: number }>();
   private seq = 0;
 
@@ -14,12 +14,12 @@ export class FakeRazorpay {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
     if (init?.method === 'POST' && url.pathname === '/v1/plans') {
-      const plan = { id: this.id('plan'), amount: body.item.amount, currency: body.item.currency };
+      const plan = { id: this.id('plan'), amount: body.item.amount, currency: body.item.currency, period: body.period };
       this.plans.push(plan);
       return json(plan);
     }
     if (init?.method === 'POST' && url.pathname === '/v1/subscriptions') {
-      const sub = { id: this.id('sub'), status: 'created', plan_id: body.plan_id, current_start: null, current_end: null };
+      const sub = { id: this.id('sub'), status: 'created', plan_id: body.plan_id, total_count: body.total_count, current_start: null, current_end: null };
       this.subscriptions.set(sub.id, sub);
       return json(sub);
     }
@@ -42,8 +42,9 @@ export class FakeRazorpay {
     const now = Math.floor(Date.now() / 1000);
     sub.status = 'active';
     sub.current_start = sub.current_end ?? now;
-    sub.current_end = sub.current_start + 30 * 86_400;
-    const currency = this.plans.find((plan) => plan.id === sub.plan_id)?.currency ?? 'INR';
+    const plan = this.plans.find((item) => item.id === sub.plan_id);
+    sub.current_end = sub.current_start + (plan?.period === 'yearly' ? 365 : 30) * 86_400;
+    const currency = plan?.currency ?? 'INR';
     const payment = { id: this.id('pay'), amount, currency, status: 'captured', created_at: now };
     this.payments.set(payment.id, payment);
     return {
