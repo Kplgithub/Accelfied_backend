@@ -6,10 +6,14 @@
  *
  * Each JSON file holds the admin post body (title, slug, excerpt, body, coverUrl, kind, tags, ...).
  * A post whose slug already exists is left alone, so admin edits are never overwritten,
- * unless the file sets "update": true. It always prints every existing post first, so the
+ * unless the file sets "update": true.
+ *
+ * Images (see blog-fetch-images.mjs): <post file>.cover becomes the coverUrl, and each
+ * <post file>.img-<key> replaces {{img:<key>}} in the body. All are uploaded to /admin/blog-images. It always prints every existing post first, so the
  * next run can avoid repeating a topic.
  */
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const port = process.env.PORT || '4000';
 const key = process.env.ADMIN_API_KEY;
@@ -25,6 +29,13 @@ async function call(method, path, body) {
   try { json = text ? JSON.parse(text) : null; } catch { json = text; }
   if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${text.slice(0, 500)}`);
   return json;
+}
+
+function imageType(bytes) {
+  if (bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG') return 'image/png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
 }
 
 async function allPosts() {
@@ -57,11 +68,29 @@ const bySlug = new Map(existing.map((p) => [p.slug, p]));
 let failed = 0;
 for (const file of process.argv.slice(2)) {
   try {
-    const { update = false, ...post } = JSON.parse(await readFile(file, 'utf8'));
+    const { update = false, coverSource, coverFile, images, ...post } = JSON.parse(await readFile(file, 'utf8'));
     const current = bySlug.get(post.slug);
     if (current && !update) {
       console.log(`SKIPPED ${post.slug} (already exists)`);
       continue;
+    }
+    if (existsSync(`${file}.cover`)) {
+      const bytes = await readFile(`${file}.cover`);
+      const contentType = imageType(bytes);
+      if (!contentType) throw new Error('cover is not a PNG, JPEG or WebP image');
+      const image = await call('POST', '/admin/blog-images', { name: post.slug, contentType, base64: bytes.toString('base64') });
+      post.coverUrl = image.url;
+      console.log(`COVER ${post.slug} ${image.url} (${image.bytes} bytes)`);
+    }
+    // In-body images: ![Alt]({{img:key}}) becomes ![Alt](<uploaded url>).
+    for (const key of new Set([...(post.body ?? '').matchAll(/\{\{img:([a-z0-9-]+)\}\}/g)].map((m) => m[1]))) {
+      if (!existsSync(`${file}.img-${key}`)) throw new Error(`image "${key}" is used in the body but was not provided`);
+      const bytes = await readFile(`${file}.img-${key}`);
+      const contentType = imageType(bytes);
+      if (!contentType) throw new Error(`image "${key}" is not a PNG, JPEG or WebP image`);
+      const image = await call('POST', '/admin/blog-images', { name: `${post.slug}-${key}`.slice(0, 100), contentType, base64: bytes.toString('base64') });
+      post.body = post.body.replaceAll(`{{img:${key}}}`, image.url);
+      console.log(`IMAGE ${post.slug} ${key} ${image.url} (${image.bytes} bytes)`);
     }
     const result = current ? await call('PATCH', `/admin/blog/${current._id}`, post) : await call('POST', '/admin/blog', post);
     console.log(`${current ? 'UPDATED' : 'PUBLISHED'} ${result.slug} ${site}/blog/${result.slug}`);

@@ -8,7 +8,7 @@ name: Publish blog posts
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['content/blog/posts/**', 'scripts/publish-blog.mjs', '.github/workflows/publish-blog.yml']
+    paths: ['content/blog/posts/**', 'scripts/publish-blog.mjs', 'scripts/blog-fetch-images.mjs', '.github/workflows/publish-blog.yml']
 
 concurrency:
   group: publish-blog
@@ -54,4 +54,9 @@ jobs:
           scp -i ~/.ssh/deploy_key scripts/publish-blog.mjs ${{ steps.posts.outputs.files }} "$TARGET:$DEST/"
           NAMES=""
           for f in ${{ steps.posts.outputs.files }}; do NAMES="$NAMES $DEST/$(basename "$f")"; done
+          # Images are downloaded here (the server and cloud sessions cannot always reach the image host).
+          if [ -n "${{ steps.posts.outputs.files }}" ]; then
+            node scripts/blog-fetch-images.mjs /tmp/blog-images ${{ steps.posts.outputs.files }}
+            if ls /tmp/blog-images/* >/dev/null 2>&1; then scp -i ~/.ssh/deploy_key /tmp/blog-images/* "$TARGET:$DEST/"; fi
+          fi
           ssh -i ~/.ssh/deploy_key "$TARGET" "cd $APP_DIR && node --env-file=.env $DEST/publish-blog.mjs $NAMES; code=\$?; rm -rf $DEST; exit \$code"
