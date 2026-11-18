@@ -24,7 +24,7 @@ export default async function PlanPage() {
           <h2 className="font-display text-lg font-semibold">{plan.name}</h2>
           <dl className="mt-4 grid grid-cols-3 gap-4">
             <Detail label="Price">{formatPaise(plan.taxable)}</Detail>
-            <Detail label={`GST ${plan.gstRate}%`}>{formatPaise(plan.gst)}</Detail>
+            <Detail label={`GST ${Math.round(plan.gstRate * 100)}%`}>{formatPaise(plan.gst)}</Detail>
             <Detail label="Charged monthly">
               <span className="font-semibold">{formatPaise(plan.total)}</span>
             </Detail>
