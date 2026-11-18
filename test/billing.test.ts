@@ -45,7 +45,8 @@ describe('Verified plan', () => {
     const overview = await billing(headers);
     expect(overview.enabled).toBe(true);
     expect(overview.keyId).toBe('rzp_test_key');
-    expect(overview.plan).toEqual({ name: 'Accelfied Verified', taxable: 5_000, gst: 900, total: 5_900, gstRate: 0.18, currency: 'USD' });
+    expect(overview.plan).toEqual({ name: 'Accelfied Verified', taxable: 5_000, gst: 900, total: 5_900, gstRate: 0.18, currency: 'USD', interval: 'monthly' });
+    expect(overview.plans.yearly).toEqual({ name: 'Accelfied Verified', taxable: 50_000, gst: 9_000, total: 59_000, gstRate: 0.18, currency: 'USD', interval: 'yearly' });
     expect(overview.subscription).toBeNull();
   });
 

@@ -20,6 +20,11 @@ export class NotificationService {
     private readonly supportEmail = '',
   ) {}
 
+  /** False while no email provider is set up: emails are only logged, so nobody can open their links. */
+  get delivers(): boolean {
+    return this.mailer.delivers !== false;
+  }
+
   private link(path: string): string {
     return `${this.websiteUrl.replace(/\/+$/, '')}${path}`;
   }

@@ -48,6 +48,12 @@ const envSchema = z.object({
    * any SMTP provider (Zoho ZeptoMail, Amazon SES, Resend, Brevo, Google Workspace...).
    */
   MAIL_DRIVER: z.enum(['log', 'smtp']).default('log'),
+  /**
+   * All SMTP settings in one value, e.g. smtps://user:password@smtp.zeptomail.in:465
+   * (smtp:// for port 587). Setting it turns email on and fills SMTP_HOST, SMTP_PORT,
+   * SMTP_SECURE, SMTP_USER and SMTP_PASS, which still work on their own without it.
+   */
+  SMTP_URL: z.string().optional(),
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   /** true for port 465. */
@@ -76,8 +82,36 @@ function checkCombinations(env: Env): string[] {
   return problems;
 }
 
+/** Spreads SMTP_URL into the separate SMTP settings. Throws on a value that is not an smtp:// or smtps:// address. */
+export function expandSmtpUrl(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const raw = source.SMTP_URL?.trim();
+  if (!raw) return source;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('Invalid environment configuration:\nSMTP_URL: write it as smtps://user:password@host:465 or smtp://user:password@host:587');
+  }
+  if ((url.protocol !== 'smtp:' && url.protocol !== 'smtps:') || !url.hostname) {
+    throw new Error('Invalid environment configuration:\nSMTP_URL: must start with smtp:// or smtps:// and name the mail server');
+  }
+  const secure = url.protocol === 'smtps:';
+  const user = decodeURIComponent(url.username);
+  return {
+    ...source,
+    MAIL_DRIVER: source.MAIL_DRIVER || 'smtp',
+    SMTP_HOST: url.hostname,
+    SMTP_PORT: url.port || (secure ? '465' : '587'),
+    SMTP_SECURE: secure ? 'true' : 'false',
+    SMTP_USER: user,
+    SMTP_PASS: decodeURIComponent(url.password),
+    // Contact form emails go to the mail account itself unless SUPPORT_EMAIL says otherwise.
+    SUPPORT_EMAIL: source.SUPPORT_EMAIL || (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user) ? user : ''),
+  };
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const parsed = envSchema.safeParse(source);
+  const parsed = envSchema.safeParse(expandSmtpUrl(source));
   if (!parsed.success) {
     const details = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('\n');
     throw new Error(`Invalid environment configuration:\n${details}`);

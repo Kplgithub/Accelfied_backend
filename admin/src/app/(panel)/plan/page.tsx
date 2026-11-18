@@ -4,34 +4,52 @@ import type { ReactNode } from 'react';
 import { Card, Detail, PageHeader } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
-import { formatCents } from '@/lib/format';
-import type { BillingSettings } from '@/lib/types';
+import { formatCents, formatDateTime, profileUrl } from '@/lib/format';
+import type { ActiveSponsorship, BillingSettings } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Plan and Razorpay' };
+
+const PLAN_LABEL: Record<BillingSettings['plans'][number]['key'], string> = {
+  'verified-monthly': 'Verified, monthly',
+  'verified-yearly': 'Verified, yearly',
+  'sponsor-monthly': 'Sponsored place, per page',
+};
 
 const MODE = { live: 'Live payments', test: 'Test mode (no real money)', off: 'Not connected' };
 
 export default async function PlanPage() {
   await requirePermission('payments');
-  const settings = await adminGet<BillingSettings>('/settings/billing');
-  const { plan, seller } = settings;
+  const [settings, sponsorships] = await Promise.all([
+    adminGet<BillingSettings>('/settings/billing'),
+    adminGet<{ items: ActiveSponsorship[] }>('/sponsorships'),
+  ]);
+  const { seller } = settings;
 
   return (
     <>
-      <PageHeader title="Plan and Razorpay" intro="How the Verified plan is charged. Keys are kept on the server only and never shown in full here." />
+      <PageHeader title="Plan and Razorpay" intro="How the Verified plan and sponsored places are charged. Keys are kept on the server only and never shown in full here." />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="font-display text-lg font-semibold">{plan.name}</h2>
-          <dl className="mt-4 grid grid-cols-3 gap-4">
-            <Detail label="Before GST">{formatCents(plan.taxable)}</Detail>
-            <Detail label={`GST ${Math.round(plan.gstRate * 100)}%`}>{formatCents(plan.gst)}</Detail>
-            <Detail label="Charged monthly">
-              <span className="font-semibold">{formatCents(plan.total)}</span>
-            </Detail>
-          </dl>
+          <h2 className="font-display text-lg font-semibold">Prices</h2>
+          <ul className="mt-4 divide-y divide-line">
+            {settings.plans.map((plan) => (
+              <li key={plan.key} className="py-3 first:pt-0 last:pb-0">
+                <p className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium text-ink">{PLAN_LABEL[plan.key]}</span>
+                  <span className="font-semibold">
+                    {formatCents(plan.total)} <span className="text-xs font-normal text-ink-faint">/ {plan.interval === 'yearly' ? 'year' : 'month'}</span>
+                  </span>
+                </p>
+                <p className="mt-0.5 text-xs text-ink-faint">
+                  {formatCents(plan.taxable)} before GST + {formatCents(plan.gst)} GST {Math.round(plan.gstRate * 100)}%
+                  {plan.planId ? ` · Razorpay plan ${plan.planId}` : ' · Razorpay plan made with the first payment'}
+                </p>
+              </li>
+            ))}
+          </ul>
           <p className="mt-4 text-xs text-ink-faint">
-            Companies pay {formatCents(plan.total)} a month, GST included. Charging in US dollars needs International Payments switched on in your Razorpay
-            dashboard. The price is set in the API code so every invoice matches. Ask a developer to change it.
+            All prices include GST. Charging in US dollars needs International Payments switched on in your Razorpay dashboard. Prices are set in the API code
+            so every invoice matches. Ask a developer to change them.
           </p>
         </Card>
 
@@ -45,14 +63,58 @@ export default async function PlanPage() {
             <Check ok={settings.webhookConfigured} label="Webhook secret">
               {settings.webhookConfigured ? 'Set. Renewals and failed payments update on their own.' : 'Not set. Renewals will not update until it is.'}
             </Check>
-            <Check ok={Boolean(settings.planId)} label="Monthly plan in Razorpay">
-              {settings.planId ? settings.planId : 'Made on its own with the first payment.'}
+            <Check ok={Boolean(settings.planId)} label="Plans in Razorpay">
+              {settings.planId ? 'The monthly Verified plan is ready. The others are made with their first payment.' : 'Made on their own with the first payment.'}
             </Check>
           </ul>
           {!settings.enabled && (
             <p className="mt-4 rounded-xl bg-saffron-tint px-3 py-2 text-sm text-saffron-ink">
               Payments are off. Add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET to the API server settings, then restart it.
             </p>
+          )}
+        </Card>
+
+        <Card className="lg:col-span-2" flush>
+          <div className="p-5 sm:p-6">
+            <h2 className="font-display text-lg font-semibold">Sponsored places</h2>
+            <p className="mt-1 text-sm text-ink-soft">Companies paying for one of the 3 places at the top of a directory page. Owners buy and cancel these from their dashboard.</p>
+          </div>
+          {sponsorships.items.length === 0 ? (
+            <p className="border-t border-line px-6 py-5 text-sm text-ink-faint">No company sponsors a page yet.</p>
+          ) : (
+            <div className="overflow-x-auto border-t border-line">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="bg-paper text-xs text-ink-faint">
+                  <tr>
+                    <th className="px-6 py-3 font-medium">Page</th>
+                    <th className="px-6 py-3 font-medium">Company</th>
+                    <th className="px-6 py-3 font-medium">Paid until</th>
+                    <th className="px-6 py-3 font-medium">Since</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {sponsorships.items.map((row) => (
+                    <tr key={`${row.pageKey}:${row.company?.slug ?? row.since}`}>
+                      <td className="px-6 py-3 text-ink">{row.pageLabel}</td>
+                      <td className="px-6 py-3">
+                        {row.company ? (
+                          <a href={profileUrl(row.company.slug)} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                            {row.company.name}
+                          </a>
+                        ) : (
+                          'Removed company'
+                        )}
+                      </td>
+                      <td className="px-6 py-3 text-ink-soft">
+                        {row.currentEnd ? formatDateTime(row.currentEnd) : 'First payment pending'}
+                        {row.cancelAtCycleEnd && <span className="block text-xs text-saffron-ink">Cancelled, ends then</span>}
+                      </td>
+                      <td className="px-6 py-3 text-ink-soft">{formatDateTime(row.since)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Card>
 

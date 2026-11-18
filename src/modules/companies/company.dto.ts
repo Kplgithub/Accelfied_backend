@@ -9,6 +9,8 @@ export interface CompanySummaryDto {
   logoUrl: string;
   website: string;
   verified: boolean;
+  /** Verified, with a long record of strong reviews. See PREMIER below. */
+  premier: boolean;
   teamSize: string;
   hourlyRate: string;
   minProjectSize: number;
@@ -50,6 +52,13 @@ export const SUMMARY_PROJECTION = {
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
+/** Premier Verified: a Verified company with at least this many published reviews and this average. */
+export const PREMIER = { minReviews: 10, minRating: 4.5 } as const;
+
+export function isPremier(company: Pick<Company, 'verified' | 'rating'>): boolean {
+  return company.verified && (company.rating?.count ?? 0) >= PREMIER.minReviews && round1(company.rating?.average ?? 0) >= PREMIER.minRating;
+}
+
 export function toSummary(company: Company): CompanySummaryDto {
   return {
     id: company._id.toString(),
@@ -59,6 +68,7 @@ export function toSummary(company: Company): CompanySummaryDto {
     logoUrl: company.logoUrl,
     website: company.website,
     verified: company.verified,
+    premier: isPremier(company),
     teamSize: company.teamSize,
     hourlyRate: company.hourlyRate,
     minProjectSize: company.minProjectSize,

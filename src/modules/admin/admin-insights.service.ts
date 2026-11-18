@@ -38,7 +38,7 @@ export class AdminInsightsService {
         CompanyModel.countDocuments({ status: 'published', verified: true }),
         ReviewModel.countDocuments({ status: 'published' }),
         UserModel.estimatedDocumentCount(),
-        SubscriptionModel.countDocuments({ status: { $in: PAYING_STATUSES } }),
+        SubscriptionModel.countDocuments({ status: { $in: PAYING_STATUSES }, product: { $ne: 'sponsor' } }),
         InvoiceModel.aggregate<{ total: number; taxable: number; count: number }>([
           { $match: { paidAt: { $gte: monthStart } } },
           { $group: { _id: null, total: { $sum: '$total' }, taxable: { $sum: '$taxable' }, count: { $sum: 1 } } },

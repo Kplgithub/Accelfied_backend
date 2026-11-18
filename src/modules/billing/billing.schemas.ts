@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { INTERVALS } from './billing.model.js';
+
+/** The website may send no body at all: that means the monthly plan. */
+export const subscribeBody = z.preprocess((value) => value ?? {}, z.object({ interval: z.enum(INTERVALS).default('monthly') }));
 
 export const confirmBody = z.object({
   razorpay_payment_id: z.string().min(1).max(100),

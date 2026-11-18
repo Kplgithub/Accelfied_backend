@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { HttpError } from '../../lib/errors.js';
 import { currentAuth, requireAuth } from '../auth/auth.guard.js';
 import type { AuthService } from '../auth/auth.service.js';
-import { confirmBody, verificationBody } from './billing.schemas.js';
+import { confirmBody, subscribeBody, verificationBody } from './billing.schemas.js';
 import type { BillingService } from './billing.service.js';
 
 export const billingRoutes: FastifyPluginAsyncZod<{ billing: BillingService; auth: AuthService }> = async (app, { billing, auth }) => {
@@ -15,8 +15,10 @@ export const billingRoutes: FastifyPluginAsyncZod<{ billing: BillingService; aut
 
   app.get('/me/billing', { onRequest: signedIn }, async (request) => billing.overview(userId(request)));
 
-  app.post('/me/billing/subscribe', { onRequest: signedIn, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (request) =>
-    billing.subscribe(userId(request)),
+  app.post(
+    '/me/billing/subscribe',
+    { onRequest: signedIn, schema: { body: subscribeBody }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } },
+    async (request) => billing.subscribe(userId(request), request.body.interval),
   );
 
   app.post('/me/billing/confirm', { onRequest: signedIn, schema: { body: confirmBody } }, async (request, reply) => {

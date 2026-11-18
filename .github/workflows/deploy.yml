@@ -1,6 +1,9 @@
 # Deploys the API and the admin panel to the server on every push to main.
 # Repository secrets needed: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY.
 # The server keeps its own .env files (never uploaded): /home/ubuntu/accelfied-backend/.env and admin/.env
+# Email: add ONE optional secret, SMTP_URL (e.g. smtps://user:password@smtp.zoho.in:465), and every
+# deploy copies it into the server .env, which turns email on. The separate SMTP_HOST, SMTP_PORT,
+# SMTP_SECURE, SMTP_USER, SMTP_PASS, MAIL_FROM and SUPPORT_EMAIL secrets also work.
 name: Deploy
 
 on:
@@ -49,6 +52,44 @@ jobs:
             --exclude 'admin/.env' --exclude 'admin/.env.local' --exclude 'admin/.env.production' \
             -e "ssh -i ~/.ssh/deploy_key" \
             ./ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:$APP_DIR/"
+
+      - name: Copy settings from GitHub Secrets into the server .env
+        env:
+          SMTP_URL: ${{ secrets.SMTP_URL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
+        run: |
+          # Values travel base64-encoded so quotes, spaces and # in passwords survive the trip.
+          : > env-updates
+          for key in SMTP_URL SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS MAIL_FROM SUPPORT_EMAIL; do
+            value="${!key}"
+            if [ -n "$value" ]; then printf '%s=%s\n' "$key" "$(printf '%s' "$value" | base64 -w0)" >> env-updates; fi
+          done
+          if [ -n "$SMTP_URL" ] || [ -n "$SMTP_HOST" ]; then printf 'MAIL_DRIVER=%s\n' "$(printf smtp | base64 -w0)" >> env-updates; fi
+          if [ ! -s env-updates ]; then echo "No settings in GitHub Secrets; the server .env is left as it is."; exit 0; fi
+          scp -i ~/.ssh/deploy_key env-updates "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:$APP_DIR/.env-updates"
+          rm -f env-updates
+          ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "APP_DIR=$APP_DIR bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$APP_DIR"
+          touch .env
+          while IFS= read -r entry; do
+            key="${entry%%=*}"; encoded="${entry#*=}"
+            value="$(printf '%s' "$encoded" | base64 -d)"
+            # Single quotes keep the value literal; fall back to double quotes if it holds one.
+            case "$value" in *"'"*) line="$key=\"$value\"" ;; *) line="$key='$value'" ;; esac
+            { grep -v "^$key=" .env || true; printf '%s\n' "$line"; } > .env.next
+            mv .env.next .env
+            echo "Set $key"
+          done < .env-updates
+          chmod 600 .env
+          rm -f .env-updates
+          REMOTE
 
       - name: Build and restart on the server
         run: |

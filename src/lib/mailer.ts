@@ -12,6 +12,8 @@ export interface MailMessage {
 
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
+  /** False when emails are only logged, so features that wait for an email link must not. */
+  readonly delivers?: boolean;
 }
 
 /**
@@ -19,6 +21,8 @@ export interface Mailer {
  * whenever no email provider is configured.
  */
 export class LogMailer implements Mailer {
+  readonly delivers = false;
+
   constructor(private readonly log: (message: MailMessage) => void = () => undefined) {}
 
   async send(message: MailMessage): Promise<void> {
@@ -85,6 +89,10 @@ export class MailQueue implements Mailer {
     private readonly concurrency = 4,
     private readonly retryDelayMs = 5_000,
   ) {}
+
+  get delivers(): boolean {
+    return this.mailer.delivers !== false;
+  }
 
   async send(message: MailMessage): Promise<void> {
     this.queue.push({ message, attempt: 1 });

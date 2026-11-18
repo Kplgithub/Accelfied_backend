@@ -60,8 +60,10 @@ export class ClaimService {
     if (await ClaimModel.exists({ companyId: company._id, userId: user.id, status: { $in: ['unconfirmed', 'pending'] } })) {
       throw conflict('You already asked to claim this company. Check your work email for the confirmation link.');
     }
-    // A work email the account already confirmed needs no second link.
-    const alreadyConfirmed = body.workEmail === user.email && user.emailVerified;
+    // A work email the account already confirmed needs no second link. Without an email
+    // provider no link could arrive, so the claim goes straight to our team, who check the email by hand.
+    const alreadyConfirmed = body.workEmail === user.email && user.emailVerified && this.notify?.delivers !== false;
+    const sendLink = !alreadyConfirmed && this.notify?.delivers !== false;
     try {
       const claim = await ClaimModel.create({
         companyId: company._id,
@@ -71,10 +73,10 @@ export class ClaimService {
         jobTitle: body.jobTitle,
         phone: body.phone,
         message: body.message,
-        status: alreadyConfirmed ? 'pending' : 'unconfirmed',
+        status: sendLink ? 'unconfirmed' : 'pending',
         emailConfirmedAt: alreadyConfirmed ? new Date() : undefined,
       });
-      if (!alreadyConfirmed) {
+      if (sendLink) {
         const { token, hash } = newToken();
         await EmailTokenModel.create({
           tokenHash: hash,
