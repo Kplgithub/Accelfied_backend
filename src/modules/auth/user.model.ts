@@ -21,6 +21,8 @@ const userSchema = new Schema(
     /** What the person joined for: hiring a partner, or getting their company listed. */
     accountType: { type: String, enum: ACCOUNT_TYPES, required: true },
     status: { type: String, enum: USER_STATUSES, default: 'active' },
+    /** Set once the person opened the link we emailed, or signed in with Google or LinkedIn. */
+    emailVerifiedAt: { type: Date },
     lastLoginAt: { type: Date },
   },
   { timestamps: true },
@@ -43,6 +45,7 @@ export interface User {
   lastName: string;
   accountType: AccountType;
   status: UserStatus;
+  emailVerifiedAt?: Date | null;
   lastLoginAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;

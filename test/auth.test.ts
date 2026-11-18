@@ -76,11 +76,12 @@ describe('password reset', () => {
     const { token: oldSession } = (await join('reset@tailspin.example.com')).json<{ token: string }>();
     const unknown = await app.inject({ method: 'POST', url: '/v1/auth/forgot-password', payload: { email: 'ghost@tailspin.example.com' } });
     expect(unknown.statusCode).toBe(204);
-    expect(outbox).toHaveLength(0);
+    const resets = () => outbox.filter((m) => m.subject === 'Reset your Accelfied password');
+    expect(resets()).toHaveLength(0);
 
     await app.inject({ method: 'POST', url: '/v1/auth/forgot-password', payload: { email: 'reset@tailspin.example.com' } });
-    expect(outbox).toHaveLength(1);
-    const link = /https:\/\/accelfied\.test\/reset-password\?token=(\S+)/.exec(outbox[0]?.text ?? '');
+    expect(resets()).toHaveLength(1);
+    const link = /https:\/\/accelfied\.test\/reset-password\?token=(\S+)/.exec(resets()[0]?.text ?? '');
     expect(link).not.toBeNull();
     const resetToken = decodeURIComponent(link?.[1] ?? '');
 

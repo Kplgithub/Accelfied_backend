@@ -21,6 +21,7 @@ export async function setupApp(
     razorpay?: ServiceOptions['razorpay'];
     razorpayFetch?: typeof fetch;
     seller?: ServiceOptions['seller'];
+    storage?: ServiceOptions['storage'];
   } = {},
 ): Promise<{ app: FastifyInstance; services: Services }> {
   const uri = process.env.MONGO_URI_TEST ?? 'mongodb://127.0.0.1:27017/accelfied_test?directConnection=true';
@@ -44,6 +45,7 @@ export async function setupApp(
     razorpay: options.razorpay,
     razorpayFetch: options.razorpayFetch,
     seller: options.seller,
+    storage: options.storage,
   });
   await services.categories.seed();
   resetUsers();

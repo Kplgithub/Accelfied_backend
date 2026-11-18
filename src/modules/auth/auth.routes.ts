@@ -114,4 +114,19 @@ export const authRoutes: FastifyPluginAsyncZod<AuthDeps> = async (app, { auth, o
       return reply.code(204).send();
     },
   );
+
+  app.post(
+    '/auth/verify-email',
+    { schema: { body: z.object({ token: z.string().min(10).max(200) }) }, config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } },
+    async (request) => auth.verifyEmail(request.body.token),
+  );
+
+  app.post(
+    '/auth/resend-verification',
+    { onRequest: signedIn, config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } },
+    async (request, reply) => {
+      await auth.resendVerification(currentAuth(request).user.id);
+      return reply.code(204).send();
+    },
+  );
 };

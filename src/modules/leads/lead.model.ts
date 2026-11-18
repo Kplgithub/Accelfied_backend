@@ -23,6 +23,8 @@ const leadSchema = new Schema(
       companyName: { type: String, default: '' },
     },
     status: { type: String, enum: LEAD_STATUSES, default: 'new' },
+    /** The client-company conversation this brief opened, for replying inside Accelfied. */
+    conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation' },
     ipHash: { type: String, default: '' },
   },
   { timestamps: true },
