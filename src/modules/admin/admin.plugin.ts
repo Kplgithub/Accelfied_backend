@@ -9,6 +9,10 @@ import type { BlogStatsService } from '../blog-stats/blog-stats.service.js';
 import { adminBlogImageRoutes } from '../blog-images/blog-image.routes.js';
 import type { BlogImageService } from '../blog-images/blog-image.service.js';
 import type { ClaimService } from '../claims/claim.service.js';
+import { adminCompanyInviteRoutes } from '../company-invites/company-invite.routes.js';
+import type { CompanyInviteService } from '../company-invites/company-invite.service.js';
+import { adminCompanyImportRoutes } from '../company-import/company-import.routes.js';
+import type { CompanyImportService } from '../company-import/company-import.service.js';
 import type { CompanyService } from '../companies/company.service.js';
 import type { LeadService } from '../leads/lead.service.js';
 import type { ReviewService } from '../reviews/review.service.js';
@@ -38,6 +42,8 @@ interface AdminApiDeps {
   reports: ReviewReportService;
   site: SiteService;
   categories: CategoryService;
+  companyImports: CompanyImportService;
+  companyInvites: CompanyInviteService;
 }
 
 /**
@@ -73,6 +79,8 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminBlogStatsRoutes, { stats: deps.blogStats });
   await app.register(adminBlogImageRoutes, { images: deps.blogImages });
   await app.register(adminContactRoutes);
+  await app.register(adminCompanyImportRoutes, { imports: deps.companyImports });
+  await app.register(adminCompanyInviteRoutes, { invites: deps.companyInvites });
   // Paid places at the top of directory pages, for the plan settings page.
   app.get('/sponsorships', async () => ({ items: await deps.sponsorships.listActive() }));
 };

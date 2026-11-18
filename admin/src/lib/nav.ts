@@ -36,6 +36,8 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
     title: 'Directory',
     items: [
       { href: '/directory', label: 'All companies', icon: 'companies', permission: 'companies' },
+      { href: '/company-import', label: 'Bulk import', icon: 'companies', permission: 'companies' },
+      { href: '/invites', label: 'Company invites', icon: 'mail', permission: 'companies' },
       { href: '/users', label: 'Users', icon: 'users', permission: 'users' },
       { href: '/leads', label: 'Client briefs', icon: 'briefs', permission: 'leads', count: 'leads' },
       { href: '/messages', label: 'Contact messages', icon: 'mail', permission: 'leads' },

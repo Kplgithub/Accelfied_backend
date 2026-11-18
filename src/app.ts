@@ -37,6 +37,9 @@ import { siteRoutes } from './modules/site/site.routes.js';
 import { SiteService } from './modules/site/site.service.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
 import { CategoryService } from './modules/categories/category.service.js';
+import { adminCompanyInviteRoutes, companyInviteRoutes } from './modules/company-invites/company-invite.routes.js';
+import { CompanyInviteService } from './modules/company-invites/company-invite.service.js';
+import { CompanyImportService } from './modules/company-import/company-import.service.js';
 import { companyRoutes } from './modules/companies/company.routes.js';
 import { CompanyService } from './modules/companies/company.service.js';
 import { leadRoutes } from './modules/leads/lead.routes.js';
@@ -83,6 +86,8 @@ export interface Services {
   companyStats: CompanyStatsService;
   invites: ReviewInviteService;
   sponsorships: SponsorshipService;
+  companyImports: CompanyImportService;
+  companyInvites: CompanyInviteService;
 }
 
 export interface ServiceOptions {
@@ -106,7 +111,8 @@ export interface ServiceOptions {
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
   const website = options.website ?? new WebsiteNotifier(undefined, undefined);
-  const notify = new NotificationService(options.mailer ?? new LogMailer(), options.websiteUrl ?? 'http://localhost:3000', options.supportEmail);
+  const mailer = options.mailer ?? new LogMailer();
+  const notify = new NotificationService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.supportEmail);
   const auth = new AuthService(cache, notify);
   const categories = new CategoryService(cache, website);
   const companies = new CompanyService(cache, categories, website, notify);
@@ -130,9 +136,11 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const uploads = new UploadService(options.storage ?? new MemoryStorage());
   const companyStats = new CompanyStatsService(options.log);
   const sponsorships = new SponsorshipService(cache, billing, website);
+  const companyImports = new CompanyImportService(cache, categories, website);
+  const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
   return {
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
-    notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships,
+    notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, companyImports, companyInvites,
   };
 }
 
@@ -194,8 +202,11 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
 
   // Write buffered blog read and company counts before the process exits.
   app.addHook('onClose', async () => {
-    await Promise.all([services.blogStats.close(), services.companyStats.close()]);
+    await Promise.all([services.blogStats.close(), services.companyStats.close(), services.companyInvites.close()]);
   });
+
+  // Sends company invites and their follow-ups in the background (not in tests, which call it directly).
+  if (env.NODE_ENV !== 'test') app.addHook('onReady', async () => services.companyInvites.start());
 
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'NOT_FOUND', message: 'Route not found' }));
 
@@ -250,6 +261,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(uploadRoutes, { uploads: services.uploads, auth: services.auth });
       await v1.register(trackRoutes, { stats: services.companyStats });
       await v1.register(companyAnalyticsRoutes, { stats: services.companyStats, companies: services.companies, auth: services.auth });
+      await v1.register(companyInviteRoutes, { invites: services.companyInvites });
       await v1.register(reviewInviteRoutes, { invites: services.invites, companies: services.companies, auth: services.auth });
       await v1.register(contactRoutes, { notify: services.notify, ipSalt: env.IP_HASH_SALT });
       await v1.register(sponsoredRoutes, { sponsorships: services.sponsorships });
@@ -271,6 +283,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         reports: services.reports,
         site: services.site,
         categories: services.categories,
+        companyImports: services.companyImports,
+        companyInvites: services.companyInvites,
       });
     },
     { prefix: '/v1' },
