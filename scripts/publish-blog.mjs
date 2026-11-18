@@ -38,6 +38,7 @@ async function allPosts() {
   return posts;
 }
 
+console.log(`SITE ${site || '(WEBSITE_URL not set)'}`);
 const existing = await allPosts();
 console.log(`EXISTING_POSTS ${existing.length}`);
 for (const p of existing) console.log(`EXISTING ${p.status}\t${p.slug}\t${p.title}`);
