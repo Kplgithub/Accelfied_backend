@@ -28,3 +28,12 @@ describe('SMTP_URL', () => {
     expect(() => loadEnv({ ...base, SMTP_URL: 'https://mail.example.com' })).toThrow(/SMTP_URL/);
   });
 });
+
+describe('Without an email provider', () => {
+  it('reports that emails are not delivered, through the queue too', async () => {
+    const { LogMailer, MailQueue } = await import('../src/lib/mailer.js');
+    const { NotificationService } = await import('../src/modules/notifications/notification.service.js');
+    expect(new NotificationService(new MailQueue(new LogMailer()), 'http://localhost:3000').delivers).toBe(false);
+    expect(new NotificationService({ send: async () => undefined }, 'http://localhost:3000').delivers).toBe(true);
+  });
+});
