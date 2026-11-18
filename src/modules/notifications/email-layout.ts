@@ -19,8 +19,11 @@ const BRAND = '#C7362F';
 const INK = '#17313B';
 const PAPER = '#F7F9FA';
 
-/** Builds the plain text and branded HTML versions of one email. */
-export function renderEmail(content: EmailContent): MailMessage {
+/**
+ * Builds the plain text and branded HTML versions of one email.
+ * `logoUrl` is a hosted PNG of the logo (email apps block SVG); without it the header shows the name as text.
+ */
+export function renderEmail(content: EmailContent, logoUrl?: string): MailMessage {
   const textParts = [content.heading, '', ...content.paragraphs.flatMap((p) => [p, ''])];
   if (content.quote) textParts.push(content.quote.split('\n').map((line) => `> ${line}`).join('\n'), '');
   if (content.button) textParts.push(`${content.button.label}: ${content.button.url}`, '');
@@ -40,10 +43,14 @@ export function renderEmail(content: EmailContent): MailMessage {
     ? `<p style="margin:0;font-size:13px;line-height:1.6;color:#5b6b72">${escapeHtml(content.footnote)}</p>`
     : '';
 
+  const header = logoUrl
+    ? `<img src="${escapeAttr(logoUrl)}" width="151" height="36" alt="Accelfied" style="display:block;border:0;outline:none;width:151px;height:36px">`
+    : 'Accelfied';
+
   const html = `<!doctype html><html><body style="margin:0;padding:0;background:${PAPER}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};padding:28px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:14px;border:1px solid #e3e8ea">
-<tr><td style="padding:22px 28px;border-bottom:1px solid #eef1f2;font-family:Georgia,serif;font-size:20px;font-weight:700;color:${INK}">Accelfied</td></tr>
+<tr><td style="padding:20px 28px;border-bottom:1px solid #eef1f2;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:700;color:${INK}">${header}</td></tr>
 <tr><td style="padding:26px 28px;font-family:Arial,Helvetica,sans-serif">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.35;color:${INK}">${escapeHtml(content.heading)}</h1>
 ${paragraphs}${quote}${button}${footnote}
