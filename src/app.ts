@@ -59,6 +59,11 @@ import { ReviewInviteService } from './modules/review-invites/review-invite.serv
 import { contactRoutes } from './modules/contact/contact.routes.js';
 import { sponsoredRoutes, sponsorshipRoutes } from './modules/sponsorships/sponsorship.routes.js';
 import { SponsorshipService } from './modules/sponsorships/sponsorship.service.js';
+import { companyDetailsRoutes, publicCompanyDetailsRoutes } from './modules/company-details/company-details.routes.js';
+import { CompanyDetailsService } from './modules/company-details/company-details.service.js';
+import { projectBriefRoutes } from './modules/project-briefs/project-brief.routes.js';
+import { ProjectBriefService } from './modules/project-briefs/project-brief.service.js';
+import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
 
 export interface Services {
   cache: Cache;
@@ -86,6 +91,8 @@ export interface Services {
   invites: ReviewInviteService;
   sponsorships: SponsorshipService;
   testOtp: TestOtpService;
+  companyDetails: CompanyDetailsService;
+  briefs: ProjectBriefService;
 }
 
 export interface ServiceOptions {
@@ -136,9 +143,12 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const uploads = new UploadService(options.storage ?? new MemoryStorage());
   const companyStats = new CompanyStatsService(options.log);
   const sponsorships = new SponsorshipService(cache, billing, website);
+  const companyDetails = new CompanyDetailsService(cache, categories, website);
+  const briefs = new ProjectBriefService(categories, leads);
   return {
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, testOtp,
+    companyDetails, briefs,
   };
 }
 
@@ -261,6 +271,10 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(contactRoutes, { notify: services.notify, ipSalt: env.IP_HASH_SALT });
       await v1.register(sponsoredRoutes, { sponsorships: services.sponsorships });
       await v1.register(sponsorshipRoutes, { sponsorships: services.sponsorships, auth: services.auth });
+      await v1.register(publicCompanyDetailsRoutes, { details: services.companyDetails });
+      await v1.register(companyDetailsRoutes, { details: services.companyDetails, companies: services.companies, auth: services.auth });
+      await v1.register(projectBriefRoutes, { briefs: services.briefs, auth: services.auth, ipSalt: env.IP_HASH_SALT });
+      await v1.register(reviewDraftRoutes, { auth: services.auth });
       await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,
