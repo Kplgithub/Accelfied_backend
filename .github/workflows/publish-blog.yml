@@ -1,0 +1,62 @@
+# Publishes blog posts committed as JSON in content/blog/posts/ to the live site.
+# Runs on a push that adds or changes a post on main or a claude/* branch.
+# Uses the same secrets as deploy.yml (SSH_HOST, SSH_USER, SSH_PRIVATE_KEY): the post files are
+# copied to the server and sent to the admin API on 127.0.0.1 with the key from the server's .env,
+# so the admin key never leaves the server. Existing posts are never overwritten (see scripts/publish-blog.mjs).
+name: Publish blog posts
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['content/blog/posts/**', 'scripts/publish-blog.mjs', 'scripts/blog-fetch-images.mjs', '.github/workflows/publish-blog.yml']
+
+concurrency:
+  group: publish-blog
+  cancel-in-progress: false
+
+env:
+  APP_DIR: /home/ubuntu/accelfied-backend
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find new or changed posts
+        id: posts
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            FILES=$(ls content/blog/posts/*.json 2>/dev/null || true)
+          else
+            FILES=$(git diff --name-only --diff-filter=AM "$BEFORE" "${{ github.sha }}" -- 'content/blog/posts/*.json')
+          fi
+          for f in $FILES; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || { echo "Invalid JSON: $f"; exit 1; }; done
+          echo "files=$(echo $FILES)" >> "$GITHUB_OUTPUT"
+          echo "Posts to publish: $FILES"
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Publish on the server
+        run: |
+          DEST="/tmp/accelfied-blog-${{ github.run_id }}"
+          TARGET="${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}"
+          ssh -i ~/.ssh/deploy_key "$TARGET" "mkdir -p $DEST"
+          scp -i ~/.ssh/deploy_key scripts/publish-blog.mjs ${{ steps.posts.outputs.files }} "$TARGET:$DEST/"
+          NAMES=""
+          for f in ${{ steps.posts.outputs.files }}; do NAMES="$NAMES $DEST/$(basename "$f")"; done
+          # Images are downloaded here (the server and cloud sessions cannot always reach the image host).
+          if [ -n "${{ steps.posts.outputs.files }}" ]; then
+            node scripts/blog-fetch-images.mjs /tmp/blog-images ${{ steps.posts.outputs.files }}
+            if ls /tmp/blog-images/* >/dev/null 2>&1; then scp -i ~/.ssh/deploy_key /tmp/blog-images/* "$TARGET:$DEST/"; fi
+          fi
+          ssh -i ~/.ssh/deploy_key "$TARGET" "cd $APP_DIR && node --env-file=.env $DEST/publish-blog.mjs $NAMES; code=\$?; rm -rf $DEST; exit \$code"
