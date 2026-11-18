@@ -36,7 +36,7 @@ interface PlanDef {
 export const PLANS: Record<PlanKey, PlanDef> = {
   'verified-monthly': { key: 'verified-monthly', product: 'verified', interval: 'monthly', name: 'Accelfied Verified', total: 5_900, description: '$59 a month, GST included' },
   'verified-yearly': { key: 'verified-yearly', product: 'verified', interval: 'yearly', name: 'Accelfied Verified', total: 59_000, description: '$590 a year, GST included' },
-  'sponsor-monthly': { key: 'sponsor-monthly', product: 'sponsor', interval: 'monthly', name: 'Accelfied Sponsored listing', total: 4_900, description: '$49 a month per directory page, GST included' },
+  'sponsor-monthly': { key: 'sponsor-monthly', product: 'sponsor', interval: 'monthly', name: 'Accelfied Sponsored listing', total: 2_900, description: '$29 a month per directory page, GST included' },
 };
 const PLAN_CURRENCY = 'USD' as const;
 const GST_RATE = 0.18;

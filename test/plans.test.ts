@@ -77,7 +77,7 @@ describe('Yearly Verified plan', () => {
     expect(settings.plans.map((plan: { key: string; total: number }) => [plan.key, plan.total])).toEqual([
       ['verified-monthly', 5_900],
       ['verified-yearly', 59_000],
-      ['sponsor-monthly', 4_900],
+      ['sponsor-monthly', 2_900],
     ]);
   });
 });
@@ -86,7 +86,7 @@ describe('Sponsored places', () => {
   it('lists the pages a company can sponsor and sells at most three places per page', async () => {
     const first = await liveCompany('Sponsor One');
     const overview = (await app.inject({ url: '/v1/me/sponsorships', headers: first.headers })).json();
-    expect(overview.plan).toMatchObject({ total: 4_900, interval: 'monthly' });
+    expect(overview.plan).toMatchObject({ total: 2_900, interval: 'monthly' });
     expect(overview.maxPerPage).toBe(3);
     const keys = overview.options.map((option: { pageKey: string }) => option.pageKey);
     expect(keys).toEqual(expect.arrayContaining(['web-development', 'web-development:IN', 'web-development:IN:pune', 'mobile-app-development:GB:london']));
@@ -97,16 +97,16 @@ describe('Sponsored places', () => {
 
     const started = await app.inject({ method: 'POST', url: '/v1/me/sponsorships', headers: first.headers, payload: PUNE });
     expect(started.statusCode).toBe(200);
-    expect(razorpay.plans.at(-1)).toMatchObject({ amount: 4_900, period: 'monthly' });
+    expect(razorpay.plans.at(-1)).toMatchObject({ amount: 2_900, period: 'monthly' });
     const firstSub: string = started.json().subscriptionId;
     expect(await sponsoredInPune()).toEqual([]);
-    await pay(first.headers, firstSub, 4_900);
+    await pay(first.headers, firstSub, 2_900);
     expect(await sponsoredInPune()).toEqual([first.slug]);
 
     // A sponsorship is not the Verified plan.
     const billing = (await app.inject({ url: '/v1/me/billing', headers: first.headers })).json();
     expect(billing.subscription).toBeNull();
-    expect(billing.invoices[0]).toMatchObject({ total: 4_900, description: 'Accelfied Sponsored listing: Web Development in Pune, monthly' });
+    expect(billing.invoices[0]).toMatchObject({ total: 2_900, description: 'Accelfied Sponsored listing: Web Development in Pune, monthly' });
     expect((await app.inject({ method: 'POST', url: '/v1/me/sponsorships', headers: first.headers, payload: PUNE })).statusCode).toBe(409);
 
     // Two more companies take the other places. A company that opened checkout holds its place while it pays.
@@ -114,7 +114,7 @@ describe('Sponsored places', () => {
     const third = await liveCompany('Sponsor Three');
     const fourth = await liveCompany('Sponsor Four');
     const secondSub = (await app.inject({ method: 'POST', url: '/v1/me/sponsorships', headers: second.headers, payload: PUNE })).json().subscriptionId;
-    await pay(second.headers, secondSub, 4_900);
+    await pay(second.headers, secondSub, 2_900);
     const thirdStart = await app.inject({ method: 'POST', url: '/v1/me/sponsorships', headers: third.headers, payload: PUNE });
     expect(thirdStart.statusCode).toBe(200);
     const full = await app.inject({ method: 'POST', url: '/v1/me/sponsorships', headers: fourth.headers, payload: PUNE });
