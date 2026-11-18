@@ -30,7 +30,7 @@ export class NotificationService {
   }
 
   private send(message: Parameters<typeof renderEmail>[0]): void {
-    this.mailer.send(renderEmail(message)).catch(() => undefined);
+    this.mailer.send(renderEmail(message, this.link('/email-logo.png'))).catch(() => undefined);
   }
 
   passwordReset(user: Person, token: string): void {
