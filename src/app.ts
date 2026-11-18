@@ -25,10 +25,14 @@ import { blogRoutes } from './modules/blog/blog.routes.js';
 import { BlogService } from './modules/blog/blog.service.js';
 import { blogReadRoutes } from './modules/blog-stats/blog-stats.routes.js';
 import { BlogStatsService } from './modules/blog-stats/blog-stats.service.js';
+import { BlogImageService } from './modules/blog-images/blog-image.service.js';
+import { blogImageRoutes } from './modules/blog-images/blog-image.routes.js';
 import { TeamService } from './modules/team/team.service.js';
 import { ReviewReportService } from './modules/reviews/review-report.service.js';
 import { seoRoutes } from './modules/seo/seo.routes.js';
 import { SeoService } from './modules/seo/seo.service.js';
+import { seoStatesRoutes } from './modules/seo-states/seo-states.routes.js';
+import { SeoStatesService } from './modules/seo-states/seo-states.service.js';
 import { siteRoutes } from './modules/site/site.routes.js';
 import { SiteService } from './modules/site/site.service.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
@@ -66,10 +70,12 @@ export interface Services {
   leads: LeadService;
   blog: BlogService;
   blogStats: BlogStatsService;
+  blogImages: BlogImageService;
   team: TeamService;
   reports: ReviewReportService;
   site: SiteService;
   seo: SeoService;
+  seoStates: SeoStatesService;
   notify: NotificationService;
   messages: MessageService;
   shortlist: ShortlistService;
@@ -114,17 +120,19 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const billing = new BillingService(companies, razorpay, options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' }, options.razorpay?.planId);
   const blog = new BlogService(cache, website);
   const blogStats = new BlogStatsService(options.log);
+  const blogImages = new BlogImageService(options.websiteUrl ?? 'http://localhost:3000');
   const team = new TeamService();
   const reports = new ReviewReportService(reviews);
   const site = new SiteService(cache, website);
   const seo = new SeoService(cache);
+  const seoStates = new SeoStatesService(cache);
   const shortlist = new ShortlistService();
   const uploads = new UploadService(options.storage ?? new MemoryStorage());
   const companyStats = new CompanyStatsService(options.log);
   const sponsorships = new SponsorshipService(cache, billing, website);
   return {
-    cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, team, reports, site, seo,
-    notify, messages, shortlist, uploads, companyStats, invites, sponsorships,
+    cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
+    notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships,
   };
 }
 
@@ -233,8 +241,10 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
       await v1.register(blogReadRoutes, { stats: services.blogStats });
+      await v1.register(blogImageRoutes, { images: services.blogImages });
       await v1.register(siteRoutes, { site: services.site });
       await v1.register(seoRoutes, { seo: services.seo });
+      await v1.register(seoStatesRoutes, { states: services.seoStates });
       await v1.register(messageRoutes, { messages: services.messages, auth: services.auth });
       await v1.register(shortlistRoutes, { shortlist: services.shortlist, auth: services.auth });
       await v1.register(uploadRoutes, { uploads: services.uploads, auth: services.auth });
@@ -256,6 +266,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         sponsorships: services.sponsorships,
         blog: services.blog,
         blogStats: services.blogStats,
+        blogImages: services.blogImages,
         team: services.team,
         reports: services.reports,
         site: services.site,

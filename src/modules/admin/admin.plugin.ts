@@ -6,6 +6,8 @@ import type { BillingService } from '../billing/billing.service.js';
 import type { BlogService } from '../blog/blog.service.js';
 import { adminBlogStatsRoutes } from '../blog-stats/blog-stats.routes.js';
 import type { BlogStatsService } from '../blog-stats/blog-stats.service.js';
+import { adminBlogImageRoutes } from '../blog-images/blog-image.routes.js';
+import type { BlogImageService } from '../blog-images/blog-image.service.js';
 import type { ClaimService } from '../claims/claim.service.js';
 import type { CompanyService } from '../companies/company.service.js';
 import type { LeadService } from '../leads/lead.service.js';
@@ -31,6 +33,7 @@ interface AdminApiDeps {
   sponsorships: SponsorshipService;
   blog: BlogService;
   blogStats: BlogStatsService;
+  blogImages: BlogImageService;
   team: TeamService;
   reports: ReviewReportService;
   site: SiteService;
@@ -68,6 +71,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminRoutes, { companies, reviews, leads, claims, billing });
   await app.register(adminConsoleRoutes, { console: new AdminConsoleService(), team, blog, auth, reports, site, categories, billing });
   await app.register(adminBlogStatsRoutes, { stats: deps.blogStats });
+  await app.register(adminBlogImageRoutes, { images: deps.blogImages });
   await app.register(adminContactRoutes);
   // Paid places at the top of directory pages, for the plan settings page.
   app.get('/sponsorships', async () => ({ items: await deps.sponsorships.listActive() }));

@@ -2,7 +2,7 @@
 
 import {
   BadgeCheck, BarChart3, Building2, CreditCard, FileBarChart, Flag, Inbox, LayoutDashboard, ListTree, Mail, MessageSquareQuote,
-  Newspaper, Receipt, ScrollText, Settings, ShieldCheck, Sparkles, Store, UserCog, Users,
+  Newspaper, Receipt, ScrollText, Settings, ShieldCheck, Sparkles, Store, TrendingUp, UserCog, Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -28,6 +28,7 @@ const ICONS: Record<IconName, typeof LayoutDashboard> = {
   team: UserCog,
   activity: ScrollText,
   reports: FileBarChart,
+  growth: TrendingUp,
   mail: Mail,
 };
 
