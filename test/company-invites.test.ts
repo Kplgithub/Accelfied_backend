@@ -70,7 +70,10 @@ describe('company invites from the admin panel', () => {
     expect(await services.companyInvites.sendDue(start)).toBe(2);
     const first = mailer.sent.find((mail) => mail.to === 'founder@lakeside.example.com')!;
     expect(first.subject).toBe('Invitation: list Lakeside Apps on Accelfied for free');
-    expect(first.text).toContain('Hi Riya,');
+    // Every email greets the company, even when a contact name was given.
+    expect(first.text).toContain('Hi Lakeside Apps,');
+    expect(first.text).not.toContain('Riya');
+    expect(mailer.sent.find((mail) => mail.to === 'hello@amber.example.com')!.html).toContain('Hi Amber Fort Media,');
     expect(first.html).toContain('/join?as=provider&amp;next=%2Fget-listed');
     expect(first.html).toContain('/unsubscribe?token=');
     expect((await statusOf('founder@lakeside.example.com'))!.status).toBe('sent');
@@ -79,8 +82,10 @@ describe('company invites from the admin panel', () => {
     expect(await services.companyInvites.sendDue(new Date(start.getTime() + 2 * DAY))).toBe(0);
     expect(await services.companyInvites.sendDue(new Date(start.getTime() + 3 * DAY + 1000))).toBe(2);
     expect(mailer.sent.at(-1)!.subject).toMatch(/^Re: /);
+    expect(mailer.sent.at(-1)!.text).toMatch(/^Hi (Lakeside Apps|Amber Fort Media),$/m);
     expect(await services.companyInvites.sendDue(new Date(start.getTime() + 10 * DAY + 2000))).toBe(2);
     expect(mailer.sent.at(-1)!.subject).toBe('Last note from Accelfied');
+    expect(mailer.sent.at(-1)!.text).toMatch(/^Hi (Lakeside Apps|Amber Fort Media),$/m);
     expect(await services.companyInvites.sendDue(new Date(start.getTime() + 40 * DAY))).toBe(0);
     const done = (await statusOf('founder@lakeside.example.com'))!;
     expect(done.sendCount).toBe(3);

@@ -16,7 +16,6 @@ export interface InviteState {
 interface InviteRow {
   email: string;
   companyName: string;
-  contactName: string;
   website: string;
 }
 
@@ -55,7 +54,7 @@ async function send(rows: Array<InviteRow & { line: number }>, followUps: boolea
     const result = await adminSend<{ created: number; skipped: Array<{ line: number; email: string; reason: string }>; emailOn: boolean }>(
       'POST',
       '/company-invites',
-      { invites: rows.slice(start, start + CHUNK).map((row) => ({ email: row.email, companyName: row.companyName, contactName: row.contactName, website: row.website })), followUps },
+      { invites: rows.slice(start, start + CHUNK).map((row) => ({ email: row.email, companyName: row.companyName, website: row.website })), followUps },
       admin.email,
     );
     created += result.created;
@@ -70,7 +69,6 @@ export async function inviteOne(_prev: InviteState, form: FormData): Promise<Inv
   const row = {
     email: text(form, 'email', 200),
     companyName: text(form, 'companyName', 120),
-    contactName: text(form, 'contactName', 120),
     website: text(form, 'website', 300),
   };
   if (!row.email || !row.companyName) return { error: 'Enter the email and the company name.' };
@@ -118,17 +116,13 @@ const HEADERS: Record<string, keyof InviteRow> = {
   company: 'companyName',
   'company name': 'companyName',
   companyname: 'companyName',
-  name: 'contactName',
-  'contact name': 'contactName',
-  contact: 'contactName',
-  contactname: 'contactName',
   website: 'website',
   url: 'website',
   site: 'website',
 };
-const DEFAULT_ORDER: Array<keyof InviteRow> = ['email', 'companyName', 'contactName', 'website'];
+const DEFAULT_ORDER: Array<keyof InviteRow> = ['email', 'companyName', 'website'];
 
-/** Reads a CSV with columns email, company, name, website (header row optional, any order when present). */
+/** Reads a CSV with columns email, company, website (header row optional, any order when present; other columns such as name are ignored). */
 function parseInviteCsv(input: string): { rows: InviteRow[] } | { error: string } {
   const lines = parseCsv(input.replace(/^﻿/, '')).filter((cells) => cells.some((cell) => cell.trim()));
   if (lines.length === 0) return { error: 'Choose a CSV file or paste the list first.' };
@@ -139,7 +133,7 @@ function parseInviteCsv(input: string): { rows: InviteRow[] } | { error: string 
     return { error: 'The header row needs at least "email" and "company" columns.' };
   }
   const rows = (hasHeader ? lines.slice(1) : lines).map((cells) => {
-    const row: InviteRow = { email: '', companyName: '', contactName: '', website: '' };
+    const row: InviteRow = { email: '', companyName: '', website: '' };
     cells.forEach((cell, index) => {
       const key = columns[index];
       if (key) row[key] = cell.trim().slice(0, key === 'website' ? 300 : 200);

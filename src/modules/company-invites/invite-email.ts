@@ -34,8 +34,9 @@ export function renderInviteEmail(input: InviteEmailInput): MailMessage {
   const ctaUrl = `${site}/join?as=provider&next=${encodeURIComponent(next)}&${track}`;
   const profileUrl = claim ? `${site}/profile/${encodeURIComponent(input.companySlug)}?${track}` : '';
   const unsubscribeUrl = `${site}/unsubscribe?token=${encodeURIComponent(input.unsubscribeToken)}`;
-  const hello = input.contactName ? `Hi ${input.contactName.split(/\s+/)[0]},` : 'Hello,';
   const company = input.companyName;
+  // We usually only know the company, not the person, so every email greets the company.
+  const hello = `Hi ${company},`;
   const cta = claim ? 'Claim my free profile' : 'Create my free listing';
 
   let subject: string;

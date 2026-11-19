@@ -58,10 +58,7 @@ export function InviteOneForm() {
         <Field label="Company name">
           <input name="companyName" required maxLength={120} className={inputClass} />
         </Field>
-        <Field label="Contact name" hint="Optional. Used in the greeting.">
-          <input name="contactName" maxLength={120} className={inputClass} />
-        </Field>
-        <Field label="Website" hint="Optional. If we already list them, the email asks them to claim it.">
+        <Field label="Website" hint="Optional. If we already list them, the email asks them to claim it." className="sm:col-span-2">
           <input name="website" maxLength={300} placeholder="company.com" className={inputClass} />
         </Field>
       </div>
@@ -76,11 +73,11 @@ export function InviteManyForm() {
   const [state, action] = useActionState<InviteState, FormData>(inviteMany, {});
   return (
     <form action={action} key={state.created ? state.done : undefined} className="space-y-3">
-      <Field label="CSV file" hint='Columns: email, company, name, website. "name" and "website" are optional. Up to 5,000 rows.'>
+      <Field label="CSV file" hint='Columns: email, company, website. "website" is optional. Up to 5,000 rows.'>
         <input name="file" type="file" accept=".csv,text/csv,text/plain" className={`${inputClass} cursor-pointer`} />
       </Field>
       <Field label="Or paste the rows">
-        <textarea name="csv" rows={5} placeholder={'email,company,name,website\nfounder@company.com,Company Pvt Ltd,Riya,company.com'} className={`${inputClass} font-mono text-xs`} />
+        <textarea name="csv" rows={5} placeholder={'email,company,website\nfounder@company.com,Company Pvt Ltd,company.com'} className={`${inputClass} font-mono text-xs`} />
       </Field>
       <FollowUpToggle />
       <Submit pendingText="Inviting…">Invite all</Submit>
