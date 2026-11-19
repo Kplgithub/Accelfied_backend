@@ -43,6 +43,8 @@ export class AuthService {
   constructor(
     private readonly cache: Cache,
     private readonly notify: NotificationService,
+    /** When set, new accounts confirm their email with a 6-digit code instead of a link. */
+    private readonly codes?: { sendAfterSignup(user: Pick<User, '_id' | 'email' | 'firstName'>): Promise<void> },
   ) {}
 
   /** Without an email provider nobody can confirm an address, so no one is asked to. */
@@ -63,7 +65,8 @@ export class AuthService {
         lastLoginAt: new Date(),
       });
       const created = user.toObject<User>();
-      await this.sendVerification(created);
+      if (this.codes) await this.codes.sendAfterSignup(created);
+      else await this.sendVerification(created);
       return this.issueSession(created, false, meta);
     } catch (error) {
       if (isDuplicateKey(error)) throw conflict('An account with this email already exists. Try logging in.');

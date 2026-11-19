@@ -73,6 +73,14 @@ const envSchema = z.object({
    * when typed on screen (forgot password, confirm email, claim). Remove it before real users arrive.
    */
   TEST_OTP: z.string().regex(/^\d{6}$/, 'TEST_OTP must be 6 digits').optional(),
+  /**
+   * Optional. Claude tidies up the details read from a company's website on the get-listed
+   * page. Without a key the details are still read from the page itself.
+   */
+  ANTHROPIC_API_KEY: z.string().optional(),
+  AUTOFILL_MODEL: z.string().default('claude-opus-5-5'),
+  /** Local development only: lets the autofill read sites on this machine. Ignored in production. */
+  AUTOFILL_ALLOW_PRIVATE: booleanString,
   /** Optional. The website's /api/revalidate endpoint and its shared secret. */
   WEBSITE_REVALIDATE_URL: z.string().url().optional(),
   WEBSITE_REVALIDATE_SECRET: z.string().min(16).optional(),
