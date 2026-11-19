@@ -13,7 +13,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
   const data = await adminGet<Page<AdminPayment>>('/payments', { page, limit: 25 });
   return (
     <>
-      <PageHeader title="Payments" intro="Every Verified plan payment from Razorpay, with its GST invoice number. Newest first." />
+      <PageHeader title="Payments" intro="Every payment from Razorpay, in dollars or rupees, with its GST invoice number. Newest first." />
       {data.items.length === 0 ? (
         <Empty>No payments yet.</Empty>
       ) : (
@@ -38,12 +38,12 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
                       {payment.billedTo.gstin && <span className="block font-mono text-xs text-ink-faint">{payment.billedTo.gstin}</span>}
                     </td>
                     <td className="px-4 py-3 text-ink-soft">{formatDateTime(payment.paidAt)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatCents(payment.taxable)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatCents(payment.taxable, payment.currency ?? 'INR')}</td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {formatCents(payment.cgst + payment.sgst + payment.igst)}
+                      {formatCents(payment.cgst + payment.sgst + payment.igst, payment.currency ?? 'INR')}
                       <span className="block text-xs text-ink-faint">{payment.igst ? 'IGST' : 'CGST + SGST'}</span>
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatCents(payment.total)}</td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatCents(payment.total, payment.currency ?? 'INR')}</td>
                     <td className="px-4 py-3 font-mono text-xs text-ink-soft">{payment.razorpayPaymentId}</td>
                   </tr>
                 ))}

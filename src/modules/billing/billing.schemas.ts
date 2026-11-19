@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { INTERVALS } from './billing.model.js';
 
-/** The website may send no body at all: that means the monthly plan. */
-export const subscribeBody = z.preprocess((value) => value ?? {}, z.object({ interval: z.enum(INTERVALS).default('monthly') }));
+/** What a company can pay in. Leaving it out means US dollars, as before rupee prices. */
+export const currencyField = z.enum(['USD', 'INR']).default('USD');
+
+/** The website may send no body at all: that means the monthly plan in dollars. */
+export const subscribeBody = z.preprocess((value) => value ?? {}, z.object({ interval: z.enum(INTERVALS).default('monthly'), currency: currencyField }));
 
 export const confirmBody = z.object({
   razorpay_payment_id: z.string().min(1).max(100),

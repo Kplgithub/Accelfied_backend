@@ -29,8 +29,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
   const asked = Number((await searchParams).days);
   const days = RANGES.find((range) => range.days === asked)?.days ?? 30;
   const data = await adminGet<Analytics>('/analytics', { days });
-  const revenue = data.series.find((series) => series.key === 'revenue');
-  const counts = data.series.filter((series) => series.key !== 'revenue');
+  const money = data.series.filter((series) => series.unit === 'cents');
+  const counts = data.series.filter((series) => series.unit !== 'cents');
 
   return (
     <>
@@ -57,17 +57,17 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         {data.series.map((series) => (
           <div key={series.key} className="rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
             <dt className="text-sm text-ink-soft">{series.label}</dt>
-            <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{series.unit === 'cents' ? formatCents(series.total) : formatCount(series.total)}</dd>
+            <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{series.unit === 'cents' ? formatCents(series.total, series.currency) : formatCount(series.total)}</dd>
           </div>
         ))}
       </dl>
 
-      {revenue && (
-        <Card className="mt-6">
-          <ChartTitle title="Verified plan revenue" note="Collected with GST, by payment date" />
-          <TrendChart label="Verified plan revenue" points={revenue.points} unit="cents" kind="area" wide />
+      {money.map((series) => (
+        <Card key={series.key} className="mt-6">
+          <ChartTitle title={series.label} note="Collected with GST, by payment date" />
+          <TrendChart label={series.label} points={series.points} unit="cents" currency={series.currency} kind="area" wide />
         </Card>
-      )}
+      ))}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         {counts.map((series) => (

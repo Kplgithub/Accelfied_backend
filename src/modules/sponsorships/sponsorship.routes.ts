@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { currentAuth, requireAuth } from '../auth/auth.guard.js';
 import type { AuthService } from '../auth/auth.service.js';
+import { currencyField } from '../billing/billing.schemas.js';
 import type { SponsorshipService } from './sponsorship.service.js';
 
 const page = z.object({
@@ -28,9 +29,10 @@ export const sponsorshipRoutes: FastifyPluginAsyncZod<{ sponsorships: Sponsorshi
 
   app.get('/me/sponsorships', async (request) => sponsorships.overview(userId(request)));
 
-  app.post('/me/sponsorships', { schema: { body: page }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (request) =>
-    sponsorships.start(userId(request), request.body),
-  );
+  app.post('/me/sponsorships', { schema: { body: page.extend({ currency: currencyField }) }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (request) => {
+    const { currency, ...where } = request.body;
+    return sponsorships.start(userId(request), where, currency);
+  });
 
   app.post('/me/sponsorships/cancel', { schema: { body: z.object({ pageKey: z.string().trim().min(1).max(200) }) } }, async (request, reply) => {
     await sponsorships.cancel(userId(request), request.body.pageKey);

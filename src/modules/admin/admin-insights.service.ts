@@ -11,7 +11,10 @@ import { ReviewReportModel } from '../reviews/review-report.model.js';
 export interface AdminOverview {
   queues: { companies: number; reviews: number; claims: number; verifications: number; leads: number; reports: number };
   totals: { publishedCompanies: number; verifiedCompanies: number; publishedReviews: number; users: number; payingCompanies: number };
-  revenue: { monthTotal: number; monthTaxable: number; monthInvoices: number; allTimeTotal: number };
+  /** Payments in US dollars. */
+  revenue: Revenue;
+  /** Payments in Indian rupees. Invoices from before dollar prices have no currency and are in rupees too. */
+  revenueInr: Revenue;
 }
 
 const IST_OFFSET = 5.5 * 3600_000;
@@ -21,6 +24,8 @@ function startOfIstMonth(now = new Date()): Date {
   const ist = new Date(now.getTime() + IST_OFFSET);
   return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST_OFFSET);
 }
+
+type Revenue = { monthTotal: number; monthTaxable: number; monthInvoices: number; allTimeTotal: number };
 
 /** Read-only numbers for the admin panel's home and payments pages. */
 export class AdminInsightsService {
@@ -39,21 +44,28 @@ export class AdminInsightsService {
         ReviewModel.countDocuments({ status: 'published' }),
         UserModel.estimatedDocumentCount(),
         SubscriptionModel.countDocuments({ status: { $in: PAYING_STATUSES }, product: { $ne: 'sponsor' } }),
-        InvoiceModel.aggregate<{ total: number; taxable: number; count: number }>([
+        InvoiceModel.aggregate<{ _id: string; total: number; taxable: number; count: number }>([
           { $match: { paidAt: { $gte: monthStart } } },
-          { $group: { _id: null, total: { $sum: '$total' }, taxable: { $sum: '$taxable' }, count: { $sum: 1 } } },
+          { $group: { _id: { $cond: [{ $eq: ['$currency', 'USD'] }, 'USD', 'INR'] }, total: { $sum: '$total' }, taxable: { $sum: '$taxable' }, count: { $sum: 1 } } },
         ]),
-        InvoiceModel.aggregate<{ total: number }>([{ $group: { _id: null, total: { $sum: '$total' } } }]),
+        InvoiceModel.aggregate<{ _id: string; total: number }>([
+          { $group: { _id: { $cond: [{ $eq: ['$currency', 'USD'] }, 'USD', 'INR'] }, total: { $sum: '$total' } } },
+        ]),
       ]);
+    const revenueIn = (currency: 'USD' | 'INR'): Revenue => {
+      const thisMonth = month.find((row) => row._id === currency);
+      return {
+        monthTotal: thisMonth?.total ?? 0,
+        monthTaxable: thisMonth?.taxable ?? 0,
+        monthInvoices: thisMonth?.count ?? 0,
+        allTimeTotal: allTime.find((row) => row._id === currency)?.total ?? 0,
+      };
+    };
     return {
       queues: { companies, reviews, claims, verifications, leads, reports },
       totals: { publishedCompanies, verifiedCompanies, publishedReviews, users, payingCompanies },
-      revenue: {
-        monthTotal: month[0]?.total ?? 0,
-        monthTaxable: month[0]?.taxable ?? 0,
-        monthInvoices: month[0]?.count ?? 0,
-        allTimeTotal: allTime[0]?.total ?? 0,
-      },
+      revenue: revenueIn('USD'),
+      revenueInr: revenueIn('INR'),
     };
   }
 

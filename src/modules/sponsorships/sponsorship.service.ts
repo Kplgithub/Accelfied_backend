@@ -4,7 +4,7 @@ import { conflict, notFound } from '../../lib/errors.js';
 import { slugify } from '../../lib/request.js';
 import type { WebsiteNotifier } from '../../lib/website.js';
 import { PAYING_STATUSES, SubscriptionModel, type Subscription, type SubscriptionStatus } from '../billing/billing.model.js';
-import { planDto, type BillingService, type PlanDto } from '../billing/billing.service.js';
+import { DEFAULT_CURRENCY, planDto, planPrices, type BillingService, type Currency, type PlanDto } from '../billing/billing.service.js';
 import { SUMMARY_PROJECTION, toSummary, type CompanySummaryDto } from '../companies/company.dto.js';
 import { CompanyModel, type Company } from '../companies/company.model.js';
 
@@ -33,13 +33,15 @@ export interface SponsorOption {
   /** Places taken by any company, this one included. */
   taken: number;
   /** This company's latest sponsorship of the page, if any. */
-  mine: { status: SubscriptionStatus; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
+  mine: { status: SubscriptionStatus; currency: Currency; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
 }
 
 export interface SponsorshipsDto {
   enabled: boolean;
   keyId: string | null;
   plan: PlanDto;
+  /** The monthly price in each currency the company can pay in. */
+  prices: Record<Currency, PlanDto>;
   maxPerPage: number;
   company: { name: string; status: string } | null;
   options: SponsorOption[];
@@ -92,7 +94,7 @@ export class SponsorshipService {
   /** Every page the company can sponsor, with free places and its own sponsorships. */
   async overview(userId: string): Promise<SponsorshipsDto> {
     const company = await this.ownedCompany(userId);
-    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan: planDto('sponsor-monthly'), maxPerPage: MAX_SPONSORS_PER_PAGE };
+    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan: planDto('sponsor-monthly'), prices: planPrices('sponsor-monthly'), maxPerPage: MAX_SPONSORS_PER_PAGE };
     if (!company) return { ...base, company: null, options: [] };
 
     const pages = pagesFor(company);
@@ -123,14 +125,14 @@ export class SponsorshipService {
         return {
           ...page,
           taken: takenBy.get(page.pageKey) ?? 0,
-          mine: own ? { status: own.status, currentEnd: own.currentEnd?.toISOString() ?? null, cancelAtCycleEnd: own.cancelAtCycleEnd } : null,
+          mine: own ? { status: own.status, currency: own.currency ?? DEFAULT_CURRENCY, currentEnd: own.currentEnd?.toISOString() ?? null, cancelAtCycleEnd: own.cancelAtCycleEnd } : null,
         };
       }),
     };
   }
 
   /** Opens checkout for one page, if the company qualifies and a place is free. */
-  async start(userId: string, page: SponsorPage): Promise<{ subscriptionId: string; keyId: string }> {
+  async start(userId: string, page: SponsorPage, currency: Currency = DEFAULT_CURRENCY): Promise<{ subscriptionId: string; keyId: string }> {
     const company = await this.ownedCompany(userId);
     if (!company) throw notFound('List your company first.');
     if (company.status !== 'published') throw conflict('Your listing must be live before you can sponsor a page.');
@@ -140,12 +142,14 @@ export class SponsorshipService {
 
     const own = await SubscriptionModel.findOne({ product: 'sponsor', companyId: company._id, pageKey }).sort({ createdAt: -1, _id: -1 }).lean<Subscription>();
     if (own && PAYING_STATUSES.includes(own.status)) throw conflict('You already sponsor this page.');
-    if (own?.status === 'created' && own.createdAt.getTime() > Date.now() - CHECKOUT_HOLD_MS) {
+    const holding = own?.status === 'created' && own.createdAt.getTime() > Date.now() - CHECKOUT_HOLD_MS;
+    if (holding && (own.currency ?? DEFAULT_CURRENCY) === currency) {
       return { subscriptionId: own.razorpayId, keyId: this.billing.keyId ?? '' };
     }
-    const taken = await SubscriptionModel.countDocuments({ ...holdingFilter(), pageKey });
+    // A checkout this company opened in the other currency does not take a second place from it.
+    const taken = await SubscriptionModel.countDocuments({ ...holdingFilter(), pageKey, ...(holding ? { _id: { $ne: own._id } } : {}) });
     if (taken >= MAX_SPONSORS_PER_PAGE) throw conflict(`All ${MAX_SPONSORS_PER_PAGE} sponsored places on this page are taken. Try another page or check back later.`);
-    return this.billing.startSubscription(company._id, userId, 'sponsor-monthly', { pageKey, pageLabel: option.label });
+    return this.billing.startSubscription(company._id, userId, 'sponsor-monthly', currency, { pageKey, pageLabel: option.label });
   }
 
   async cancel(userId: string, pageKey: string): Promise<void> {
