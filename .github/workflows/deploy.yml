@@ -4,6 +4,10 @@
 # Email: add ONE optional secret, SMTP_URL (e.g. smtps://user:password@smtp.zoho.in:465), and every
 # deploy copies it into the server .env, which turns email on. The separate SMTP_HOST, SMTP_PORT,
 # SMTP_SECURE, SMTP_USER, SMTP_PASS, MAIL_FROM and SUPPORT_EMAIL secrets also work.
+# Google and LinkedIn sign-in: add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, LINKEDIN_CLIENT_ID and
+# LINKEDIN_CLIENT_SECRET as secrets; every deploy copies them into the server .env (each provider
+# turns on once both of its values are set). Redirect URLs to register with each provider:
+# https://www.accelfied.com/auth/callback/google and https://www.accelfied.com/auth/callback/linkedin
 # Testing: optional secret TEST_OTP (6 digits) turns on the test code; delete it to turn it off.
 name: Deploy
 
@@ -64,10 +68,16 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          # The live website address. Sign-in only sends people back to this address, and email links use it.
+          WEBSITE_URL: https://www.accelfied.com
         run: |
           # Values travel base64-encoded so quotes, spaces and # in passwords survive the trip.
           : > env-updates
-          for key in SMTP_URL SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS MAIL_FROM SUPPORT_EMAIL; do
+          for key in SMTP_URL SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS MAIL_FROM SUPPORT_EMAIL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET LINKEDIN_CLIENT_ID LINKEDIN_CLIENT_SECRET WEBSITE_URL; do
             value="${!key}"
             if [ -n "$value" ]; then printf '%s=%s\n' "$key" "$(printf '%s' "$value" | base64 -w0)" >> env-updates; fi
           done
