@@ -199,20 +199,30 @@ export class BillingService {
           InvoiceModel.find({ companyId: company._id }).sort({ paidAt: -1, _id: -1 }).limit(36).lean<Invoice[]>(),
         ])
       : [null, null, []];
+    let current = subscription;
+    if (company) {
+      current = await this.refreshIfStuck(current, verification?.status);
+      // Self-heal: the badge follows the plan and the check, even if an earlier update was missed.
+      const expected = Boolean(current && PAYING_STATUSES.includes(current.status) && verification?.status === 'approved');
+      if (expected !== company.verified) {
+        await this.companies.setVerified(company._id, expected);
+        company.verified = expected;
+      }
+    }
     return {
       enabled: this.enabled,
       keyId: this.razorpay?.config.keyId ?? null,
       plan: planDto(),
       plans: { monthly: planDto('verified-monthly'), yearly: planDto('verified-yearly') },
       company: company ? { id: company._id.toString(), name: company.name, status: company.status, verified: company.verified } : null,
-      subscription: subscription
+      subscription: current
         ? {
-            id: subscription.razorpayId,
-            status: subscription.status,
-            interval: subscription.interval ?? 'monthly',
-            currency: subscription.currency ?? DEFAULT_CURRENCY,
-            currentEnd: subscription.currentEnd?.toISOString() ?? null,
-            cancelAtCycleEnd: subscription.cancelAtCycleEnd,
+            id: current.razorpayId,
+            status: current.status,
+            interval: current.interval ?? 'monthly',
+            currency: current.currency ?? DEFAULT_CURRENCY,
+            currentEnd: current.currentEnd?.toISOString() ?? null,
+            cancelAtCycleEnd: current.cancelAtCycleEnd,
           }
         : null,
       verification: verification
@@ -431,6 +441,22 @@ export class BillingService {
       });
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
+    }
+  }
+
+  /**
+   * An approved company whose plan still reads as unpaid may have paid without us hearing back
+   * (closed tab, missed webhook). Ask Razorpay once for the real state before showing it as unpaid.
+   */
+  private async refreshIfStuck(current: Subscription | null, check: VerificationStatus | undefined): Promise<Subscription | null> {
+    if (!current || !this.razorpay || check !== 'approved' || PAYING_STATUSES.includes(current.status)) return current;
+    if (current.status !== 'created') return current;
+    try {
+      await this.applySubscription(await this.razorpay.getSubscription(current.razorpayId));
+      return await this.latestSubscription(current.companyId);
+    } catch (error) {
+      console.error('Refreshing a subscription from Razorpay failed', error);
+      return current;
     }
   }
 

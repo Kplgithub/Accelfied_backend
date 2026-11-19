@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Services } from '../src/app.js';
+import { CompanyModel } from '../src/modules/companies/company.model.js';
+import { SubscriptionModel } from '../src/modules/billing/billing.model.js';
 import { FakeRazorpay } from './fake-razorpay.js';
 import { ADMIN_KEY, applicationPayload, asUser, setupApp, teardown } from './helpers.js';
 
@@ -100,6 +102,14 @@ describe('Verified plan', () => {
     const request = queue.items.find((item: { company: { slug: string } }) => item.company.slug === slug);
     expect(request).toMatchObject({ pan: 'ABCDE1234F', subscriptionStatus: 'active' });
     await app.inject({ method: 'PATCH', url: `/v1/admin/verifications/${request._id}`, headers: admin, payload: { status: 'approved' } });
+    expect(await verified(slug)).toBe(true);
+
+    // If we ever miss an update, opening the dashboard puts the badge right again.
+    await SubscriptionModel.updateOne({ razorpayId: subscriptionId }, { $set: { status: 'created' } });
+    await CompanyModel.updateOne({ slug }, { $set: { verified: false } });
+    overview = await billing(headers);
+    expect(overview.subscription.status).toBe('active');
+    expect(overview.company.verified).toBe(true);
     expect(await verified(slug)).toBe(true);
 
     // Next month: same state as the seller, so CGST and SGST.
