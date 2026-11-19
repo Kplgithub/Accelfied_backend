@@ -74,6 +74,12 @@ import { ProjectBriefService } from './modules/project-briefs/project-brief.serv
 import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
 import { companySearchRoutes } from './modules/company-search/company-search.routes.js';
 import { CompanySearchService } from './modules/company-search/company-search.service.js';
+import { emailCodeRoutes } from './modules/email-code/email-code.routes.js';
+import { EmailCodeService } from './modules/email-code/email-code.service.js';
+import type { Refiner } from './modules/website-autofill/refine.js';
+import { createSafeFetcher, type PageFetcher } from './modules/website-autofill/safe-fetch.js';
+import { websiteAutofillRoutes } from './modules/website-autofill/website-autofill.routes.js';
+import { WebsiteAutofillService } from './modules/website-autofill/website-autofill.service.js';
 
 export interface Services {
   cache: Cache;
@@ -103,6 +109,8 @@ export interface Services {
   invites: ReviewInviteService;
   sponsorships: SponsorshipService;
   testOtp: TestOtpService;
+  emailCodes: EmailCodeService;
+  autofill: WebsiteAutofillService;
   companyDetails: CompanyDetailsService;
   briefs: ProjectBriefService;
   companyImports: CompanyImportService;
@@ -129,6 +137,10 @@ export interface ServiceOptions {
   log?: (message: string, error: unknown) => void;
   /** Testing only: a 6-digit code accepted in place of emailed links (TEST_OTP). */
   testOtp?: string;
+  /** Reads company websites for the get-listed autofill. Defaults to the safe public-internet fetcher. */
+  autofillFetch?: PageFetcher;
+  /** Optional Claude step that tidies the autofill draft. */
+  autofillRefiner?: Refiner | null;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
@@ -136,7 +148,8 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const testOtp = new TestOtpService(cache, options.testOtp);
   const mailer = options.mailer ?? new LogMailer();
   const notify = new NotificationService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.supportEmail, testOtp.enabled);
-  const auth = new AuthService(cache, notify);
+  const emailCodes = new EmailCodeService(cache, mailer, options.websiteUrl ?? 'http://localhost:3000', options.testOtp);
+  const auth = new AuthService(cache, notify, emailCodes);
   const categories = new CategoryService(cache, website);
   const companies = new CompanyService(cache, categories, website, notify);
   const invites = new ReviewInviteService(notify);
@@ -169,13 +182,21 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const companyDetails = new CompanyDetailsService(cache, categories, website);
   const briefs = new ProjectBriefService(categories, leads);
   const companyImports = new CompanyImportService(cache, categories, website);
+  const autofill = new WebsiteAutofillService(
+    cache,
+    categories,
+    uploads,
+    options.autofillFetch ?? createSafeFetcher(),
+    options.autofillRefiner ?? null,
+    options.log,
+  );
   const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
   const companySearch = new CompanySearchService(cache);
   return {
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, invites, seoStates, awards, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites, companySearch,
+    companyDetails, briefs, companyImports, companyInvites, emailCodes, autofill, companySearch,
   };
 }
 
@@ -275,6 +296,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       });
       await v1.register(claimRoutes, { claims: services.claims, auth: services.auth });
       await v1.register(testOtpRoutes, { otp: services.testOtp, auth: services.auth });
+      await v1.register(emailCodeRoutes, { codes: services.emailCodes, auth: services.auth });
+      await v1.register(websiteAutofillRoutes, { autofill: services.autofill, auth: services.auth });
       await v1.register(billingRoutes, { billing: services.billing, auth: services.auth });
       await v1.register(razorpayWebhookRoutes, { billing: services.billing });
       await v1.register(accountRoutes, {
