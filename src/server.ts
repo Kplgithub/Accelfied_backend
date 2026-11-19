@@ -31,7 +31,6 @@ const app = await buildApp(env, createServices(cache, {
     log: (message, error) => logError(message, error),
     websiteUrl: env.WEBSITE_URL,
     supportEmail: env.SUPPORT_EMAIL,
-    testOtp: env.TEST_OTP,
     storage,
     autofillFetch: createSafeFetcher(env.AUTOFILL_ALLOW_PRIVATE && env.NODE_ENV !== 'production'),
     autofillRefiner: createClaudeRefiner(env.ANTHROPIC_API_KEY, env.AUTOFILL_MODEL, (message, error) => logError(message, error)),

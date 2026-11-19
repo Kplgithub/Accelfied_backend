@@ -10,7 +10,6 @@
 # https://www.accelfied.com/auth/callback/google and https://www.accelfied.com/auth/callback/linkedin
 # Website autofill on get-listed: optional secret ANTHROPIC_API_KEY lets Claude tidy up the details
 # read from a company's site (without it the details are still read from the page).
-# Testing: optional secret TEST_OTP (6 digits) turns on the test code; delete it to turn it off.
 name: Deploy
 
 on:
@@ -105,21 +104,14 @@ jobs:
           rm -f .env-updates
           REMOTE
 
-      - name: Turn the test OTP on or off
-        # Testing only. Repository secret TEST_OTP (e.g. 123456): every emailed-link step also
-        # accepts that code. Delete the secret and run this workflow again to turn it off.
-        env:
-          TEST_OTP: ${{ secrets.TEST_OTP }}
+      - name: Keep the test OTP off
+        # The test code (123456) is retired: only the emailed code works.
         run: |
-          if [ -n "$TEST_OTP" ] && ! printf '%s' "$TEST_OTP" | grep -Eq '^[0-9]{6}$'; then
-            echo "TEST_OTP must be exactly 6 digits"; exit 1
-          fi
-          ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "APP_DIR=$APP_DIR TEST_OTP=$TEST_OTP bash -s" <<'REMOTE'
+          ssh -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" "APP_DIR=$APP_DIR bash -s" <<'REMOTE'
           set -euo pipefail
           cd "$APP_DIR"
           touch .env
           { grep -v '^TEST_OTP=' .env || true; } > .env.next
-          if [ -n "$TEST_OTP" ]; then printf 'TEST_OTP=%s\n' "$TEST_OTP" >> .env.next; echo "Test OTP is ON"; else echo "Test OTP is off"; fi
           mv .env.next .env
           chmod 600 .env
           REMOTE
