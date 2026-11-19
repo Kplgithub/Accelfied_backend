@@ -97,9 +97,12 @@ type OwnedBasics = { _id: Types.ObjectId; name: string; status: string; verified
 /**
  * Razorpay plans cannot change price, so the setting is per plan and price: a new price creates a new plan.
  * The monthly Verified plan keeps the key it had before other plans existed.
+ * Test-mode plans do not exist in live mode (and the other way round), so test keys save their plans apart.
  */
-const planSetting = (plan: PlanDef) =>
-  plan.key === 'verified-monthly' ? `razorpay.verifiedPlanId.${PLAN_CURRENCY}${plan.total}` : `razorpay.planId.${plan.key}.${PLAN_CURRENCY}${plan.total}`;
+const planSetting = (plan: PlanDef, testMode: boolean) => {
+  const key = plan.key === 'verified-monthly' ? `razorpay.verifiedPlanId.${PLAN_CURRENCY}${plan.total}` : `razorpay.planId.${plan.key}.${PLAN_CURRENCY}${plan.total}`;
+  return testMode ? `${key}.test` : key;
+};
 const toDate = (unix: number | null | undefined) => (unix ? new Date(unix * 1000) : null);
 
 /**
@@ -126,11 +129,16 @@ export class BillingService {
     return this.razorpay !== null;
   }
 
+  /** Test keys (rzp_test_) keep their own Razorpay plans; see planSetting. */
+  private get testMode(): boolean {
+    return this.razorpay?.config.keyId.startsWith('rzp_test_') ?? false;
+  }
+
   /** What the admin sees on the plan settings page. Secrets are never returned. */
   async settingsForAdmin() {
     const keys = Object.keys(PLANS) as PlanKey[];
-    const stored = await SettingModel.find({ _id: { $in: keys.map((key) => planSetting(PLANS[key])) } }).lean<Array<{ _id: string; value?: string }>>();
-    const storedId = (key: PlanKey) => stored.find((row) => row._id === planSetting(PLANS[key]))?.value ?? '';
+    const stored = await SettingModel.find({ _id: { $in: keys.map((key) => planSetting(PLANS[key], this.testMode)) } }).lean<Array<{ _id: string; value?: string }>>();
+    const storedId = (key: PlanKey) => stored.find((row) => row._id === planSetting(PLANS[key], this.testMode))?.value ?? '';
     const keyId = this.razorpay?.config.keyId ?? '';
     return {
       enabled: this.enabled,
@@ -410,7 +418,7 @@ export class BillingService {
   /** The Razorpay plan id for one of our plans, made on first use. RAZORPAY_PLAN_ID overrides the monthly Verified plan. */
   private async ensurePlan(plan: PlanDef): Promise<string> {
     if (plan.key === 'verified-monthly' && this.planId) return this.planId;
-    const setting = planSetting(plan);
+    const setting = planSetting(plan, this.testMode);
     const saved = await SettingModel.findById(setting).lean<{ value?: string }>();
     if (saved?.value) return saved.value;
     const created = await this.requireRazorpay().createPlan({
