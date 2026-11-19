@@ -70,6 +70,8 @@ import { CompanyDetailsService } from './modules/company-details/company-details
 import { projectBriefRoutes } from './modules/project-briefs/project-brief.routes.js';
 import { ProjectBriefService } from './modules/project-briefs/project-brief.service.js';
 import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
+import { publicVendorToolsRoutes, vendorToolsRoutes } from './modules/vendor-tools/vendor-tools.routes.js';
+import { VendorToolsService } from './modules/vendor-tools/vendor-tools.service.js';
 
 export interface Services {
   cache: Cache;
@@ -102,6 +104,7 @@ export interface Services {
   briefs: ProjectBriefService;
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
+  vendorTools: VendorToolsService;
 }
 
 export interface ServiceOptions {
@@ -163,11 +166,12 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const briefs = new ProjectBriefService(categories, leads);
   const companyImports = new CompanyImportService(cache, categories, website);
   const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
+  const vendorTools = new VendorToolsService(cache, companies, website);
   return {
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites,
+    companyDetails, briefs, companyImports, companyInvites, vendorTools,
   };
 }
 
@@ -299,6 +303,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(companyDetailsRoutes, { details: services.companyDetails, companies: services.companies, auth: services.auth });
       await v1.register(projectBriefRoutes, { briefs: services.briefs, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(reviewDraftRoutes, { auth: services.auth });
+      await v1.register(publicVendorToolsRoutes, { tools: services.vendorTools });
+      await v1.register(vendorToolsRoutes, { tools: services.vendorTools, auth: services.auth });
       await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,
