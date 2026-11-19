@@ -89,7 +89,7 @@ Emails (password reset, email confirmation, claim confirmation, listing approved
 
 ### Verified plan (Razorpay)
 
-₹599 + 18% GST a month (₹706.82), charged by a Razorpay subscription. The Verified badge turns on only while the subscription is paid **and** an admin has approved the company's verification details, and turns off when payments stop (`halted`, `cancelled`, `completed`, `expired`).
+$6 a month or $59 a year, GST included, charged in US dollars by a Razorpay subscription (cards; needs International Payments on in Razorpay). The Verified badge turns on only while the subscription is paid **and** an admin has approved the company's verification details, and turns off when payments stop (`halted`, `cancelled`, `completed`, `expired`).
 
 | Method | Path | What it does |
 | --- | --- | --- |

@@ -36,7 +36,7 @@ export default async function PlanPage() {
               <li key={`${plan.key}-${plan.currency}`} className="py-3 first:pt-0 last:pb-0">
                 <p className="flex items-baseline justify-between gap-3">
                   <span className="font-medium text-ink">
-                    {PLAN_LABEL[plan.key]} <span className="text-xs font-normal text-ink-faint">in {plan.currency === 'INR' ? 'rupees' : 'dollars'}</span>
+                    {PLAN_LABEL[plan.key]}
                   </span>
                   <span className="font-semibold">
                     {formatCents(plan.total, plan.currency)} <span className="text-xs font-normal text-ink-faint">/ {plan.interval === 'yearly' ? 'year' : 'month'}</span>
@@ -50,7 +50,7 @@ export default async function PlanPage() {
             ))}
           </ul>
           <p className="mt-4 text-xs text-ink-faint">
-            All prices include GST. Companies choose dollars (cards) or rupees (UPI, cards, netbanking) at checkout. Charging in US dollars needs International Payments switched on in your Razorpay dashboard. Prices are set in the API code
+            All prices include GST. Everything is charged in US dollars, by card. That needs International Payments switched on in your Razorpay dashboard. Prices are set in the API code
             so every invoice matches. Ask a developer to change them.
           </p>
         </Card>

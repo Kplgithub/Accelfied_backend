@@ -4,7 +4,7 @@ import { conflict, notFound } from '../../lib/errors.js';
 import { slugify } from '../../lib/request.js';
 import type { WebsiteNotifier } from '../../lib/website.js';
 import { PAYING_STATUSES, SubscriptionModel, type Subscription, type SubscriptionStatus } from '../billing/billing.model.js';
-import { DEFAULT_CURRENCY, planDto, planPrices, type BillingService, type Currency, type PlanDto } from '../billing/billing.service.js';
+import { DEFAULT_CURRENCY, planDto, type BillingService, type Currency, type PlanDto } from '../billing/billing.service.js';
 import { SUMMARY_PROJECTION, toSummary, type CompanySummaryDto } from '../companies/company.dto.js';
 import { CompanyModel, type Company } from '../companies/company.model.js';
 
@@ -40,8 +40,6 @@ export interface SponsorshipsDto {
   enabled: boolean;
   keyId: string | null;
   plan: PlanDto;
-  /** The monthly price in each currency the company can pay in. */
-  prices: Record<Currency, PlanDto>;
   maxPerPage: number;
   company: { name: string; status: string } | null;
   options: SponsorOption[];
@@ -94,7 +92,7 @@ export class SponsorshipService {
   /** Every page the company can sponsor, with free places and its own sponsorships. */
   async overview(userId: string): Promise<SponsorshipsDto> {
     const company = await this.ownedCompany(userId);
-    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan: planDto('sponsor-monthly'), prices: planPrices('sponsor-monthly'), maxPerPage: MAX_SPONSORS_PER_PAGE };
+    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan: planDto('sponsor-monthly'), maxPerPage: MAX_SPONSORS_PER_PAGE };
     if (!company) return { ...base, company: null, options: [] };
 
     const pages = pagesFor(company);
