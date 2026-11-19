@@ -6,6 +6,8 @@ import mongoose from 'mongoose';
 import { LogMailer, MailQueue, SmtpMailer, type Mailer } from './lib/mailer.js';
 import { LocalStorage } from './lib/storage.js';
 import { WebsiteNotifier } from './lib/website.js';
+import { createClaudeRefiner } from './modules/website-autofill/refine.js';
+import { createSafeFetcher } from './modules/website-autofill/safe-fetch.js';
 
 const env = loadEnv();
 await connectMongo(env.MONGO_URI);
@@ -31,6 +33,8 @@ const app = await buildApp(env, createServices(cache, {
     supportEmail: env.SUPPORT_EMAIL,
     testOtp: env.TEST_OTP,
     storage,
+    autofillFetch: createSafeFetcher(env.AUTOFILL_ALLOW_PRIVATE && env.NODE_ENV !== 'production'),
+    autofillRefiner: createClaudeRefiner(env.ANTHROPIC_API_KEY, env.AUTOFILL_MODEL, (message, error) => logError(message, error)),
     oauthClients: {
       ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
