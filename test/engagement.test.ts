@@ -38,10 +38,14 @@ afterAll(async () => {
 });
 
 describe('email confirmation', () => {
-  it('emails a confirmation link on sign up that marks the account confirmed', async () => {
+  it('emails a code on sign up; a confirmation link asked for later still marks the account confirmed', async () => {
     const me = await app.inject({ url: '/v1/auth/me', headers: client });
     expect(me.json<{ user: { emailVerified: boolean } }>().user.emailVerified).toBe(false);
+    // Sign up sends a 6-digit code (see email-code.test.ts), not a link.
+    expect(outbox.filter((m) => m.to === 'buyer@contoso.example.com' && /^\d{6} is your Accelfied code$/.test(m.subject))).toHaveLength(1);
+    expect(mailTo('buyer@contoso.example.com', 'Confirm your email')).toHaveLength(0);
 
+    expect((await app.inject({ method: 'POST', url: '/v1/auth/resend-verification', headers: client })).statusCode).toBe(204);
     const mail = mailTo('buyer@contoso.example.com', 'Confirm your email')[0];
     expect(mail?.html).toContain('Confirm my email');
     const token = tokenIn(mail, /\/verify-email\?token=(\S+)/);

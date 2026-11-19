@@ -36,6 +36,8 @@ import { TeamService } from './modules/team/team.service.js';
 import { ReviewReportService } from './modules/reviews/review-report.service.js';
 import { seoRoutes } from './modules/seo/seo.routes.js';
 import { SeoService } from './modules/seo/seo.service.js';
+import { awardRoutes } from './modules/awards/award.routes.js';
+import { AwardService } from './modules/awards/award.service.js';
 import { seoStatesRoutes } from './modules/seo-states/seo-states.routes.js';
 import { SeoStatesService } from './modules/seo-states/seo-states.service.js';
 import { siteRoutes } from './modules/site/site.routes.js';
@@ -70,6 +72,14 @@ import { CompanyDetailsService } from './modules/company-details/company-details
 import { projectBriefRoutes } from './modules/project-briefs/project-brief.routes.js';
 import { ProjectBriefService } from './modules/project-briefs/project-brief.service.js';
 import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
+import { companySearchRoutes } from './modules/company-search/company-search.routes.js';
+import { CompanySearchService } from './modules/company-search/company-search.service.js';
+import { emailCodeRoutes } from './modules/email-code/email-code.routes.js';
+import { EmailCodeService } from './modules/email-code/email-code.service.js';
+import type { Refiner } from './modules/website-autofill/refine.js';
+import { createSafeFetcher, type PageFetcher } from './modules/website-autofill/safe-fetch.js';
+import { websiteAutofillRoutes } from './modules/website-autofill/website-autofill.routes.js';
+import { WebsiteAutofillService } from './modules/website-autofill/website-autofill.service.js';
 import { publicVendorToolsRoutes, vendorToolsRoutes } from './modules/vendor-tools/vendor-tools.routes.js';
 import { VendorToolsService } from './modules/vendor-tools/vendor-tools.service.js';
 
@@ -92,6 +102,7 @@ export interface Services {
   site: SiteService;
   seo: SeoService;
   seoStates: SeoStatesService;
+  awards: AwardService;
   notify: NotificationService;
   messages: MessageService;
   shortlist: ShortlistService;
@@ -100,10 +111,13 @@ export interface Services {
   invites: ReviewInviteService;
   sponsorships: SponsorshipService;
   testOtp: TestOtpService;
+  emailCodes: EmailCodeService;
+  autofill: WebsiteAutofillService;
   companyDetails: CompanyDetailsService;
   briefs: ProjectBriefService;
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
+  companySearch: CompanySearchService;
   vendorTools: VendorToolsService;
 }
 
@@ -126,6 +140,10 @@ export interface ServiceOptions {
   log?: (message: string, error: unknown) => void;
   /** Testing only: a 6-digit code accepted in place of emailed links (TEST_OTP). */
   testOtp?: string;
+  /** Reads company websites for the get-listed autofill. Defaults to the safe public-internet fetcher. */
+  autofillFetch?: PageFetcher;
+  /** Optional Claude step that tidies the autofill draft. */
+  autofillRefiner?: Refiner | null;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
@@ -133,7 +151,8 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const testOtp = new TestOtpService(cache, options.testOtp);
   const mailer = options.mailer ?? new LogMailer();
   const notify = new NotificationService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.supportEmail, testOtp.enabled);
-  const auth = new AuthService(cache, notify);
+  const emailCodes = new EmailCodeService(cache, mailer, options.websiteUrl ?? 'http://localhost:3000', options.testOtp);
+  const auth = new AuthService(cache, notify, emailCodes);
   const categories = new CategoryService(cache, website);
   const companies = new CompanyService(cache, categories, website, notify);
   const invites = new ReviewInviteService(notify);
@@ -158,6 +177,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const site = new SiteService(cache, website);
   const seo = new SeoService(cache);
   const seoStates = new SeoStatesService(cache);
+  const awards = new AwardService(cache);
   const shortlist = new ShortlistService();
   const uploads = new UploadService(options.storage ?? new MemoryStorage());
   const companyStats = new CompanyStatsService(options.log);
@@ -165,13 +185,22 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const companyDetails = new CompanyDetailsService(cache, categories, website);
   const briefs = new ProjectBriefService(categories, leads);
   const companyImports = new CompanyImportService(cache, categories, website);
+  const autofill = new WebsiteAutofillService(
+    cache,
+    categories,
+    uploads,
+    options.autofillFetch ?? createSafeFetcher(),
+    options.autofillRefiner ?? null,
+    options.log,
+  );
   const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
   const vendorTools = new VendorToolsService(cache, companies, website);
+  const companySearch = new CompanySearchService(cache);
   return {
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
-    notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites, vendorTools,
+    notify, messages, shortlist, uploads, companyStats, invites, seoStates, awards, sponsorships, testOtp,
+    companyDetails, briefs, companyImports, companyInvites, emailCodes, autofill, companySearch, vendorTools,
   };
 }
 
@@ -271,6 +300,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       });
       await v1.register(claimRoutes, { claims: services.claims, auth: services.auth });
       await v1.register(testOtpRoutes, { otp: services.testOtp, auth: services.auth });
+      await v1.register(emailCodeRoutes, { codes: services.emailCodes, auth: services.auth });
+      await v1.register(websiteAutofillRoutes, { autofill: services.autofill, auth: services.auth });
       await v1.register(billingRoutes, { billing: services.billing, auth: services.auth });
       await v1.register(razorpayWebhookRoutes, { billing: services.billing });
       await v1.register(accountRoutes, {
@@ -280,6 +311,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         leads: services.leads,
       });
       await v1.register(companyRoutes, { companies: services.companies, auth: services.auth });
+      await v1.register(companySearchRoutes, { search: services.companySearch });
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
@@ -289,6 +321,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(siteRoutes, { site: services.site });
       await v1.register(seoRoutes, { seo: services.seo });
       await v1.register(seoStatesRoutes, { states: services.seoStates });
+      await v1.register(awardRoutes, { awards: services.awards });
       await v1.register(messageRoutes, { messages: services.messages, auth: services.auth });
       await v1.register(shortlistRoutes, { shortlist: services.shortlist, auth: services.auth });
       await v1.register(uploadRoutes, { uploads: services.uploads, auth: services.auth });
