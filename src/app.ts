@@ -73,6 +73,8 @@ import { projectBriefRoutes } from './modules/project-briefs/project-brief.route
 import { ProjectBriefService } from './modules/project-briefs/project-brief.service.js';
 import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
 import { companySearchRoutes } from './modules/company-search/company-search.routes.js';
+import { homeShowcaseRoutes } from './modules/home-showcase/home-showcase.routes.js';
+import { HomeShowcaseService } from './modules/home-showcase/home-showcase.service.js';
 import { CompanySearchService } from './modules/company-search/company-search.service.js';
 import { emailCodeRoutes } from './modules/email-code/email-code.routes.js';
 import { EmailCodeService } from './modules/email-code/email-code.service.js';
@@ -118,6 +120,7 @@ export interface Services {
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
   companySearch: CompanySearchService;
+  homeShowcase: HomeShowcaseService;
   vendorTools: VendorToolsService;
 }
 
@@ -196,11 +199,12 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
   const vendorTools = new VendorToolsService(cache, companies, website);
   const companySearch = new CompanySearchService(cache);
+  const homeShowcase = new HomeShowcaseService(cache, categories, uploads, website);
   return {
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, invites, seoStates, awards, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites, emailCodes, autofill, companySearch, vendorTools,
+    companyDetails, briefs, companyImports, companyInvites, emailCodes, autofill, companySearch, vendorTools, homeShowcase,
   };
 }
 
@@ -312,6 +316,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       });
       await v1.register(companyRoutes, { companies: services.companies, auth: services.auth });
       await v1.register(companySearchRoutes, { search: services.companySearch });
+      await v1.register(homeShowcaseRoutes, { showcase: services.homeShowcase });
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
@@ -358,6 +363,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         categories: services.categories,
         companyImports: services.companyImports,
         companyInvites: services.companyInvites,
+        homeShowcase: services.homeShowcase,
       });
     },
     { prefix: '/v1' },
