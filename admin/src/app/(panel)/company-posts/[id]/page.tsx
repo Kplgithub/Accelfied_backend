@@ -75,7 +75,7 @@ export default async function CompanyPostPage({ params }: PageProps<'/company-po
               </Detail>
               <Detail label="Length">{post.words} words</Detail>
               <Detail label="Paid">
-                {post.payment ? `${formatCents(post.payment.amount)} on ${post.paidAt ? formatDateTime(post.paidAt) : ''}` : 'Not paid'}
+                {post.payment ? `${formatCents(post.payment.amount, post.payment.currency)} on ${post.paidAt ? formatDateTime(post.paidAt) : ''}` : 'Not paid'}
               </Detail>
               {post.payment && (
                 <Detail label="Razorpay payment">

@@ -33,22 +33,24 @@ export default async function PlanPage() {
           <h2 className="font-display text-lg font-semibold">Prices</h2>
           <ul className="mt-4 divide-y divide-line">
             {settings.plans.map((plan) => (
-              <li key={plan.key} className="py-3 first:pt-0 last:pb-0">
+              <li key={`${plan.key}-${plan.currency}`} className="py-3 first:pt-0 last:pb-0">
                 <p className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium text-ink">{PLAN_LABEL[plan.key]}</span>
+                  <span className="font-medium text-ink">
+                    {PLAN_LABEL[plan.key]} <span className="text-xs font-normal text-ink-faint">in {plan.currency === 'INR' ? 'rupees' : 'dollars'}</span>
+                  </span>
                   <span className="font-semibold">
-                    {formatCents(plan.total)} <span className="text-xs font-normal text-ink-faint">/ {plan.interval === 'yearly' ? 'year' : 'month'}</span>
+                    {formatCents(plan.total, plan.currency)} <span className="text-xs font-normal text-ink-faint">/ {plan.interval === 'yearly' ? 'year' : 'month'}</span>
                   </span>
                 </p>
                 <p className="mt-0.5 text-xs text-ink-faint">
-                  {formatCents(plan.taxable)} before GST + {formatCents(plan.gst)} GST {Math.round(plan.gstRate * 100)}%
+                  {formatCents(plan.taxable, plan.currency)} before GST + {formatCents(plan.gst, plan.currency)} GST {Math.round(plan.gstRate * 100)}%
                   {plan.planId ? ` · Razorpay plan ${plan.planId}` : ' · Razorpay plan made with the first payment'}
                 </p>
               </li>
             ))}
           </ul>
           <p className="mt-4 text-xs text-ink-faint">
-            All prices include GST. Charging in US dollars needs International Payments switched on in your Razorpay dashboard. Prices are set in the API code
+            All prices include GST. Companies choose dollars (cards) or rupees (UPI, cards, netbanking) at checkout. Charging in US dollars needs International Payments switched on in your Razorpay dashboard. Prices are set in the API code
             so every invoice matches. Ask a developer to change them.
           </p>
         </Card>

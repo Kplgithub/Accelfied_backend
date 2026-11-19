@@ -32,7 +32,10 @@ export default async function CompanyPage({ params }: PageProps<'/directory/[id]
     throw error;
   });
   const { company, owner, subscription, verification } = data;
-  const paid = data.invoices.reduce((sum, invoice) => sum + invoice.total, 0);
+  // Dollars and rupees are added up apart.
+  const paidBy = new Map<string, number>();
+  for (const invoice of data.invoices) paidBy.set(invoice.currency ?? 'INR', (paidBy.get(invoice.currency ?? 'INR') ?? 0) + invoice.total);
+  const paid = paidBy.size ? [...paidBy].map(([currency, total]) => formatCents(total, currency)).join(' + ') : formatCents(0);
 
   return (
     <>
@@ -69,7 +72,7 @@ export default async function CompanyPage({ params }: PageProps<'/directory/[id]
         </Tile>
         <Tile label="Rating">{company.rating.count ? `${company.rating.average.toFixed(1)} from ${company.rating.count}` : 'No reviews'}</Tile>
         <Tile label="Client briefs">{data.leadCount}</Tile>
-        <Tile label="Paid in total">{formatCents(paid)}</Tile>
+        <Tile label="Paid in total">{paid}</Tile>
       </dl>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -132,7 +135,7 @@ export default async function CompanyPage({ params }: PageProps<'/directory/[id]
                   <p className="font-medium text-ink">{invoice.number}</p>
                   <p className="text-xs text-ink-faint">{formatDateTime(invoice.paidAt)}</p>
                 </div>
-                <span className="font-medium tabular-nums">{formatCents(invoice.total)}</span>
+                <span className="font-medium tabular-nums">{formatCents(invoice.total, invoice.currency ?? 'INR')}</span>
               </li>
             ))}
           </Section>

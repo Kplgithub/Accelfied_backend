@@ -1,6 +1,8 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { currentAuth, requireAuth } from '../auth/auth.guard.js';
 import type { AuthService } from '../auth/auth.service.js';
+import { z } from 'zod';
+import { currencyField } from '../billing/billing.schemas.js';
 import { adminDecision, adminListQuery, companyPostBody, confirmBody, idParams } from './company-post.schemas.js';
 import type { CompanyPostService } from './company-post.service.js';
 
@@ -31,8 +33,12 @@ export const companyPostRoutes: FastifyPluginAsyncZod<{ posts: CompanyPostServic
     return reply.code(204).send();
   });
 
-  app.post('/me/company-posts/:id/checkout', { schema: { params: idParams }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (request) =>
-    posts.checkout(userId(request), request.params.id),
+  // The website may send no body: that means dollars, as before rupee prices.
+  const checkoutBody = z.preprocess((value) => value ?? {}, z.object({ currency: currencyField }));
+  app.post(
+    '/me/company-posts/:id/checkout',
+    { schema: { params: idParams, body: checkoutBody }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } },
+    async (request) => posts.checkout(userId(request), request.params.id, request.body.currency),
   );
 
   app.post('/me/company-posts/:id/confirm', { schema: { params: idParams, body: confirmBody } }, async (request) => ({

@@ -74,7 +74,7 @@ describe('Yearly Verified plan', () => {
     expect(invoice).toMatchObject({ taxable: 5_000, igst: 900, total: 5_900 });
 
     const settings = (await app.inject({ url: '/v1/admin/settings/billing', headers: admin })).json();
-    expect(settings.plans.map((plan: { key: string; total: number }) => [plan.key, plan.total])).toEqual([
+    expect(settings.plans.filter((plan: { currency: string }) => plan.currency === 'USD').map((plan: { key: string; total: number }) => [plan.key, plan.total])).toEqual([
       ['verified-monthly', 600],
       ['verified-yearly', 5_900],
       ['sponsor-monthly', 2_900],

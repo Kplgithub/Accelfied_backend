@@ -20,7 +20,7 @@ const WORK: Array<{ href: string; label: string; key: keyof Overview['queues']; 
 export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
   const admin = await requireAdmin();
   const showCharts = can(admin, 'analytics');
-  const [{ queues, totals, revenue }, analytics, params] = await Promise.all([
+  const [{ queues, totals, revenue, revenueInr }, analytics, params] = await Promise.all([
     adminGet<Overview>('/overview'),
     showCharts ? adminGet<Analytics>('/analytics', { days: 30 }) : null,
     searchParams,
@@ -82,13 +82,13 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {can(admin, 'payments') && (
           <Card>
-            <h2 className="font-display text-xl font-semibold">Verified plan revenue</h2>
-            <p className="mt-1 text-sm text-ink-faint">This month, in IST</p>
+            <h2 className="font-display text-xl font-semibold">Revenue</h2>
+            <p className="mt-1 text-sm text-ink-faint">This month, in IST. Dollars and rupees are shown apart.</p>
             <dl className="mt-5 grid grid-cols-2 gap-5">
-              <Stat label="Collected this month" value={formatCents(revenue.monthTotal)} />
-              <Stat label="Before GST" value={formatCents(revenue.monthTaxable)} />
-              <Stat label="Payments this month" value={formatCount(revenue.monthInvoices)} />
-              <Stat label="Collected all time" value={formatCents(revenue.allTimeTotal)} />
+              <Stat label="Collected this month" value={`${formatCents(revenue.monthTotal)} + ${formatCents(revenueInr.monthTotal, 'INR')}`} />
+              <Stat label="Before GST" value={`${formatCents(revenue.monthTaxable)} + ${formatCents(revenueInr.monthTaxable, 'INR')}`} />
+              <Stat label="Payments this month" value={formatCount(revenue.monthInvoices + revenueInr.monthInvoices)} />
+              <Stat label="Collected all time" value={`${formatCents(revenue.allTimeTotal)} + ${formatCents(revenueInr.allTimeTotal, 'INR')}`} />
             </dl>
           </Card>
         )}

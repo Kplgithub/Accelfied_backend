@@ -24,6 +24,8 @@ const subscriptionSchema = new Schema(
     /** Subscriptions made before sponsored places and yearly billing have neither field: they are Verified, monthly. */
     product: { type: String, enum: PRODUCTS, default: 'verified' },
     interval: { type: String, enum: INTERVALS, default: 'monthly' },
+    /** What the company pays in. Subscriptions made before rupee prices have none: they are in dollars. */
+    currency: { type: String, enum: ['USD', 'INR'] },
     /** Sponsored places only: the directory page, such as "web-development:IN:pune", and its readable name. */
     pageKey: { type: String },
     pageLabel: { type: String },
@@ -46,6 +48,7 @@ export interface Subscription {
   cancelAtCycleEnd: boolean;
   product?: Product;
   interval?: Interval;
+  currency?: 'USD' | 'INR';
   pageKey?: string;
   pageLabel?: string;
   createdAt: Date;

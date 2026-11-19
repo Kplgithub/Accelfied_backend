@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { HttpError, isDuplicateKey, notFound } from '../../lib/errors.js';
 import { toPage, type Page } from '../../lib/request.js';
 import { InvoiceModel, SettingModel, VerificationModel, type Verification } from '../billing/billing.model.js';
-import type { Seller } from '../billing/billing.service.js';
+import { CURRENCIES, DEFAULT_CURRENCY, type Currency, type Seller } from '../billing/billing.service.js';
 import type { BlogService } from '../blog/blog.service.js';
 import { CompanyModel } from '../companies/company.model.js';
 import type { CompanyService } from '../companies/company.service.js';
@@ -10,8 +10,15 @@ import { CompanyPostModel, type CompanyPost, type CompanyPostStatus } from './co
 import type { AdminDecision, CompanyPostBody, ConfirmOrderBody } from './company-post.schemas.js';
 import type { RazorpayOrderPayment, RazorpayOrders } from './razorpay-orders.js';
 
-/** One blog post costs $1, 18% GST included. Amounts in US cents. */
+/** One blog post costs $1 (cents), 18% GST included. Kept for callers that only know dollars. */
 export const POST_PRICE = { total: 100, currency: 'USD', gstRate: 0.18 } as const;
+/** The price in each currency, GST included, in the smallest unit: $1 or ₹85. */
+export const POST_PRICES: Record<Currency, number> = { USD: 100, INR: 8_500 };
+/** A payment covers the post when it is at least the price in its own currency. */
+const paidEnough = (payment: { amount: number; currency?: string | null }) => {
+  const currency = (payment.currency || DEFAULT_CURRENCY) as Currency;
+  return CURRENCIES.includes(currency) && payment.amount >= POST_PRICES[currency];
+};
 /** What we promise the company: live within this many hours of sending. */
 export const REVIEW_HOURS = 72;
 /** Unpaid drafts one company can keep at a time. */
@@ -43,6 +50,8 @@ export interface CompanyPostDto {
 export interface CompanyPostOverview {
   enabled: boolean;
   price: { total: number; taxable: number; gst: number; currency: string };
+  /** The price in each currency the company can pay in. */
+  prices: Record<Currency, { total: number; taxable: number; gst: number; currency: string }>;
   reviewHours: number;
   company: { name: string; slug: string; status: string } | null;
   posts: CompanyPostDto[];
@@ -66,11 +75,16 @@ export class CompanyPostService {
     const rows = company
       ? await CompanyPostModel.find({ companyId: company._id }, { body: 0 }).sort({ updatedAt: -1, _id: -1 }).limit(200).lean<Array<Omit<CompanyPost, 'body'>>>()
       : [];
-    const taxable = taxableOf(POST_PRICE.total);
+    const priceIn = (currency: Currency) => {
+      const total = POST_PRICES[currency];
+      const taxable = taxableOf(total);
+      return { total, taxable, gst: total - taxable, currency };
+    };
     // List rows leave the body out; count words only where the full post is read.
     return {
       enabled: Boolean(this.razorpay),
-      price: { total: POST_PRICE.total, taxable, gst: POST_PRICE.total - taxable, currency: POST_PRICE.currency },
+      price: priceIn(DEFAULT_CURRENCY),
+      prices: { USD: priceIn('USD'), INR: priceIn('INR') },
       reviewHours: REVIEW_HOURS,
       company: company ? { name: company.name, slug: company.slug, status: company.status } : null,
       posts: rows.map((row) => toDto({ ...row, body: '' })),
@@ -83,7 +97,7 @@ export class CompanyPostService {
     // Checkout may have taken the money while the page closed; ask Razorpay before showing "not paid".
     if (post.status === 'draft' && post.payment?.orderId && this.razorpay) {
       const payments = await this.razorpay.orderPayments(post.payment.orderId).catch(() => []);
-      const paid = payments.find((payment) => PAID_STATUSES.has(payment.status) && payment.amount >= POST_PRICE.total);
+      const paid = payments.find((payment) => PAID_STATUSES.has(payment.status) && paidEnough(payment));
       if (paid) {
         await this.markPaid(post, post.payment.orderId, paid);
         post = await this.find(company, id);
@@ -114,15 +128,15 @@ export class CompanyPostService {
   }
 
   /** Makes a Razorpay order for one post. Checkout then takes the $1. */
-  async checkout(userId: string, id: string): Promise<{ orderId: string; keyId: string; amount: number; currency: string }> {
+  async checkout(userId: string, id: string, currency: Currency = DEFAULT_CURRENCY): Promise<{ orderId: string; keyId: string; amount: number; currency: string }> {
     const company = await this.requireCompany(userId);
     if (company.status !== 'published') throw new HttpError(409, 'LISTING_NOT_LIVE', 'Your listing goes live after our team approves it. You can send a blog post right after that.');
     const razorpay = this.requireRazorpay();
     const post = await this.find(company, id);
     if (post.status !== 'draft') throw new HttpError(409, 'ALREADY_PAID', 'This post is already paid for.');
     const order = await razorpay.createOrder({
-      amount: POST_PRICE.total,
-      currency: POST_PRICE.currency,
+      amount: POST_PRICES[currency],
+      currency,
       receipt: `post_${post._id.toString()}`,
       notes: { companyPostId: post._id.toString(), companyId: company._id.toString(), product: 'company-blog-post' },
     });
@@ -142,7 +156,7 @@ export class CompanyPostService {
       throw new HttpError(400, 'INVALID_SIGNATURE', 'We could not confirm this payment. If money was taken, contact us and we will sort it out.');
     }
     const payment = await razorpay.getPayment(body.razorpay_payment_id);
-    if (!PAID_STATUSES.has(payment.status) || payment.amount < POST_PRICE.total || (payment.order_id && payment.order_id !== body.razorpay_order_id)) {
+    if (!PAID_STATUSES.has(payment.status) || !paidEnough(payment) || (payment.order_id && payment.order_id !== body.razorpay_order_id)) {
       throw new HttpError(402, 'PAYMENT_NOT_COMPLETE', 'The payment did not go through. You have not been charged.');
     }
     await this.markPaid(post, body.razorpay_order_id, payment);

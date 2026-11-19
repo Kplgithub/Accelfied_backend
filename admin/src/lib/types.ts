@@ -103,6 +103,8 @@ export interface AdminPayment {
   igst: number;
   billedTo: { name: string; gstin?: string };
   razorpayPaymentId: string;
+  /** Invoices from before dollar prices have none and are in rupees. */
+  currency?: string;
   paidAt: string;
 }
 
@@ -110,13 +112,14 @@ export interface Overview {
   queues: { companies: number; reviews: number; claims: number; verifications: number; leads: number; reports: number };
   totals: { publishedCompanies: number; verifiedCompanies: number; publishedReviews: number; users: number; payingCompanies: number };
   revenue: { monthTotal: number; monthTaxable: number; monthInvoices: number; allTimeTotal: number };
+  revenueInr: { monthTotal: number; monthTaxable: number; monthInvoices: number; allTimeTotal: number };
 }
 
 export interface Analytics {
   days: number;
   grain: 'day' | 'month';
   from: string;
-  series: Array<{ key: 'users' | 'companies' | 'reviews' | 'leads' | 'revenue'; label: string; unit: 'count' | 'cents'; points: Array<{ bucket: string; value: number }>; total: number }>;
+  series: Array<{ key: 'users' | 'companies' | 'reviews' | 'leads' | 'revenue' | 'revenue-inr'; label: string; unit: 'count' | 'cents'; currency?: 'USD' | 'INR'; points: Array<{ bucket: string; value: number }>; total: number }>;
   breakdowns: Record<'leadServices' | 'countries' | 'ratings' | 'accountTypes', Array<{ label: string; value: number }>>;
 }
 
@@ -262,6 +265,7 @@ export interface BillingSettings {
     gst: number;
     total: number;
     gstRate: number;
+    currency: 'USD' | 'INR';
     planId: string;
   }>;
   seller: { legalName: string; gstin: string; address: string };

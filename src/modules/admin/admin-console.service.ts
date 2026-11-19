@@ -22,6 +22,8 @@ export interface Series {
   key: string;
   label: string;
   unit: 'count' | 'cents';
+  /** Money series only: amounts are in this currency's smallest unit. */
+  currency?: 'USD' | 'INR';
   points: Array<{ bucket: string; value: number }>;
   total: number;
 }
@@ -120,15 +122,19 @@ export class AdminConsoleService {
         { $match: { ...match, [field]: { $gte: from } } },
         { $group: { _id: { $dateToString: { format, date: `$${field}`, timezone: IST } }, value: { $sum: 1 } } },
       ]);
-    const [users, companies, reviews, leads, revenue, leadServices, countries, ratings, accountTypes] = await Promise.all([
+    const revenueIn = (currency: 'USD' | 'INR') =>
+      InvoiceModel.aggregate<{ _id: string; value: number }>([
+        // Invoices from before dollar prices have no currency: they are in rupees.
+        { $match: { paidAt: { $gte: from }, currency: currency === 'USD' ? 'USD' : { $ne: 'USD' } } },
+        { $group: { _id: { $dateToString: { format, date: '$paidAt', timezone: IST } }, value: { $sum: '$total' } } },
+      ]);
+    const [users, companies, reviews, leads, revenue, revenueInr, leadServices, countries, ratings, accountTypes] = await Promise.all([
       count(UserModel as unknown as Model<never>),
       count(CompanyModel as unknown as Model<never>),
       count(ReviewModel as unknown as Model<never>),
       count(LeadModel as unknown as Model<never>),
-      InvoiceModel.aggregate<{ _id: string; value: number }>([
-        { $match: { paidAt: { $gte: from } } },
-        { $group: { _id: { $dateToString: { format, date: '$paidAt', timezone: IST } }, value: { $sum: '$total' } } },
-      ]),
+      revenueIn('USD'),
+      revenueIn('INR'),
       LeadModel.aggregate<{ _id: string; value: number }>([
         { $match: { createdAt: { $gte: from } } },
         { $group: { _id: '$serviceName', value: { $sum: 1 } } },
@@ -147,10 +153,10 @@ export class AdminConsoleService {
       ]),
       UserModel.aggregate<{ _id: string; value: number }>([{ $match: { createdAt: { $gte: from } } }, { $group: { _id: '$accountType', value: { $sum: 1 } } }]),
     ]);
-    const series = (key: string, label: string, rows: Array<{ _id: string; value: number }>, unit: Series['unit'] = 'count'): Series => {
+    const series = (key: string, label: string, rows: Array<{ _id: string; value: number }>, unit: Series['unit'] = 'count', currency?: Series['currency']): Series => {
       const byBucket = new Map(rows.map((row) => [row._id, row.value]));
       const points = buckets.map((bucket) => ({ bucket, value: byBucket.get(bucket) ?? 0 }));
-      return { key, label, unit, points, total: points.reduce((sum, point) => sum + point.value, 0) };
+      return { key, label, unit, ...(currency ? { currency } : {}), points, total: points.reduce((sum, point) => sum + point.value, 0) };
     };
     return {
       days,
@@ -161,7 +167,8 @@ export class AdminConsoleService {
         series('companies', 'New listings', companies),
         series('reviews', 'Reviews sent', reviews),
         series('leads', 'Client briefs', leads),
-        series('revenue', 'Revenue', revenue, 'cents'),
+        series('revenue', 'Revenue in $', revenue, 'cents', 'USD'),
+        series('revenue-inr', 'Revenue in ₹', revenueInr, 'cents', 'INR'),
       ],
       breakdowns: {
         leadServices: leadServices.map((row) => ({ label: row._id || 'Other', value: row.value })),
@@ -254,8 +261,8 @@ const EXPORTS: Record<ExportType, ExportSpec> = {
     model: () => InvoiceModel,
     dateField: 'paidAt',
     withCompany: true,
-    columns: [['paidAt', 'Paid on'], ['number', 'Invoice no.'], ['company', 'Company'], ['billedTo', 'Billed to'], ['gstin', 'Buyer GSTIN'], ['taxable', 'Taxable (USD)'], ['cgst', 'CGST (USD)'], ['sgst', 'SGST (USD)'], ['igst', 'IGST (USD)'], ['total', 'Total (USD)'], ['payment', 'Razorpay payment']],
-    row: (r, company) => ({ paidAt: str(r, 'paidAt'), number: str(r, 'number'), company, billedTo: str(r, 'billedTo.name'), gstin: str(r, 'billedTo.gstin'), taxable: money(r, 'taxable'), cgst: money(r, 'cgst'), sgst: money(r, 'sgst'), igst: money(r, 'igst'), total: money(r, 'total'), payment: str(r, 'razorpayPaymentId') }),
+    columns: [['paidAt', 'Paid on'], ['number', 'Invoice no.'], ['company', 'Company'], ['billedTo', 'Billed to'], ['gstin', 'Buyer GSTIN'], ['currency', 'Currency'], ['taxable', 'Taxable'], ['cgst', 'CGST'], ['sgst', 'SGST'], ['igst', 'IGST'], ['total', 'Total'], ['payment', 'Razorpay payment']],
+    row: (r, company) => ({ paidAt: str(r, 'paidAt'), number: str(r, 'number'), company, billedTo: str(r, 'billedTo.name'), gstin: str(r, 'billedTo.gstin'), currency: str(r, 'currency') || 'INR', taxable: money(r, 'taxable'), cgst: money(r, 'cgst'), sgst: money(r, 'sgst'), igst: money(r, 'igst'), total: money(r, 'total'), payment: str(r, 'razorpayPaymentId') }),
   },
   verifications: {
     title: 'Verified checks',

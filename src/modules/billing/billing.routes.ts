@@ -18,7 +18,7 @@ export const billingRoutes: FastifyPluginAsyncZod<{ billing: BillingService; aut
   app.post(
     '/me/billing/subscribe',
     { onRequest: signedIn, schema: { body: subscribeBody }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } },
-    async (request) => billing.subscribe(userId(request), request.body.interval),
+    async (request) => billing.subscribe(userId(request), request.body.interval, request.body.currency),
   );
 
   app.post('/me/billing/confirm', { onRequest: signedIn, schema: { body: confirmBody } }, async (request, reply) => {
