@@ -168,7 +168,8 @@ export class AdminConsoleService {
         series('reviews', 'Reviews sent', reviews),
         series('leads', 'Client briefs', leads),
         series('revenue', 'Revenue in $', revenue, 'cents', 'USD'),
-        series('revenue-inr', 'Revenue in ₹', revenueInr, 'cents', 'INR'),
+        // Only when rupee payments from before dollars-only fall in this range.
+        ...(revenueInr.length ? [series('revenue-inr', 'Revenue in ₹', revenueInr, 'cents', 'INR')] : []),
       ],
       breakdowns: {
         leadServices: leadServices.map((row) => ({ label: row._id || 'Other', value: row.value })),

@@ -4,7 +4,7 @@ export const GROWTH_PLAN = `
 
 Accelfied tabhi chalega jab dono taraf log hon: ek taraf **agencies** (jo kaam karti hain) aur doosri taraf **employers/clients** (jinko website, app, marketing ka kaam karwana hai). Clutch.co bhi aise hi chalta hai.
 
-**Chicken-and-egg problem:** client tab aayega jab site pe achhi agencies aur real reviews honge. Agency tab paisa degi (₹599 + GST Verified ke liye) jab site pe clients aate honge. Isliye shuru mein ek side ko pehle khada karna padta hai, aur woh side hai agencies, kyunki unhe dhoondhna aur free listing dena aasaan hai.
+**Chicken-and-egg problem:** client tab aayega jab site pe achhi agencies aur real reviews honge. Agency tab paisa degi ($6 a month ya $59 a year, GST included, Verified ke liye) jab site pe clients aate honge. Isliye shuru mein ek side ko pehle khada karna padta hai, aur woh side hai agencies, kyunki unhe dhoondhna aur free listing dena aasaan hai.
 
 **Flywheel (ghoomta pahiya):** ek baar ye chakra chal gaya to khud tez hota jaata hai:
 
@@ -64,7 +64,7 @@ Neeche ke 8 steps isi pahiye ko alag alag jagah se dhakka dete hain.
 
 **Badge kaise kaam karta hai:**
 
-1. Agency ₹599 + GST/month deke Verified banti hai (Razorpay se payment).
+1. Agency $6/month ya $59/year (GST included) deke Verified banti hai (Razorpay se payment).
 2. Dashboard mein use ek chhota code milta hai "Verified on Accelfied" badge ka, jo woh apni website ke footer ya homepage pe lagati hai.
 3. Badge pe click karne se uski Accelfied profile khulti hai, jahan uske real reviews dikhte hain.
 
@@ -126,7 +126,7 @@ Isko baad mein rakha hai kyunki ranking ke liye kaafi reviews chahiye; 5 reviews
 
 ## 7. Referral: log hi log laayein
 
-**Kya hai:** jo agency kisi naye member ko Accelfied pe laaye, use inaam milta hai: ek mahina free Verified (₹599 ki value).
+**Kya hai:** jo agency kisi naye member ko Accelfied pe laaye, use inaam milta hai: ek mahina free Verified ($6 ki value).
 
 **Kaise kaam karta hai:**
 
@@ -183,7 +183,7 @@ Isko baad mein rakha hai kyunki ranking ke liye kaafi reviews chahiye; 5 reviews
 
 Step 8 (measure) pehle din se chalta rahega.
 
-**Paisa kaise aata hai:** employer ke liye Accelfied free hai. Kamai agencies se hoti hai: ₹599 + GST/month Verified ke liye. Agency tabhi pay karegi jab use Accelfied se leads milen, aur leads tabhi milengi jab employers aayein. Isliye ye saare steps aakhir mein ek hi kaam karte hain: zyada employers laana, taaki agencies ke liye Verified ka paisa dena faayde ka sauda lage.
+**Paisa kaise aata hai:** employer ke liye Accelfied free hai. Kamai agencies se hoti hai: $6/month ya $59/year (GST included) Verified ke liye. Agency tabhi pay karegi jab use Accelfied se leads milen, aur leads tabhi milengi jab employers aayein. Isliye ye saare steps aakhir mein ek hi kaam karte hain: zyada employers laana, taaki agencies ke liye Verified ka paisa dena faayde ka sauda lage.
 
 **Har step pahiye ko kahan dhakka deta hai:**
 

@@ -17,6 +17,9 @@ const WORK: Array<{ href: string; label: string; key: keyof Overview['queues']; 
   { href: '/leads', label: 'New client briefs', key: 'leads', permission: 'leads', decision: false },
 ];
 
+/** Dollars; rupees are added only for payments taken in rupees before everything moved to dollars. */
+const withRupees = (usd: number, inr: number) => (inr ? `${formatCents(usd)} + ${formatCents(inr, 'INR')}` : formatCents(usd));
+
 export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
   const admin = await requireAdmin();
   const showCharts = can(admin, 'analytics');
@@ -83,12 +86,12 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
         {can(admin, 'payments') && (
           <Card>
             <h2 className="font-display text-xl font-semibold">Revenue</h2>
-            <p className="mt-1 text-sm text-ink-faint">This month, in IST. Dollars and rupees are shown apart.</p>
+            <p className="mt-1 text-sm text-ink-faint">This month, in IST, in US dollars.</p>
             <dl className="mt-5 grid grid-cols-2 gap-5">
-              <Stat label="Collected this month" value={`${formatCents(revenue.monthTotal)} + ${formatCents(revenueInr.monthTotal, 'INR')}`} />
-              <Stat label="Before GST" value={`${formatCents(revenue.monthTaxable)} + ${formatCents(revenueInr.monthTaxable, 'INR')}`} />
+              <Stat label="Collected this month" value={withRupees(revenue.monthTotal, revenueInr.monthTotal)} />
+              <Stat label="Before GST" value={withRupees(revenue.monthTaxable, revenueInr.monthTaxable)} />
               <Stat label="Payments this month" value={formatCount(revenue.monthInvoices + revenueInr.monthInvoices)} />
-              <Stat label="Collected all time" value={`${formatCents(revenue.allTimeTotal)} + ${formatCents(revenueInr.allTimeTotal, 'INR')}`} />
+              <Stat label="Collected all time" value={withRupees(revenue.allTimeTotal, revenueInr.allTimeTotal)} />
             </dl>
           </Card>
         )}

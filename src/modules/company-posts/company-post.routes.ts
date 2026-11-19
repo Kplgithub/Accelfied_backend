@@ -33,7 +33,7 @@ export const companyPostRoutes: FastifyPluginAsyncZod<{ posts: CompanyPostServic
     return reply.code(204).send();
   });
 
-  // The website may send no body: that means dollars, as before rupee prices.
+  // The website may send no body. Every post is charged in dollars.
   const checkoutBody = z.preprocess((value) => value ?? {}, z.object({ currency: currencyField }));
   app.post(
     '/me/company-posts/:id/checkout',

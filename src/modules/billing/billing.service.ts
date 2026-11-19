@@ -21,10 +21,13 @@ import type { RazorpayClient, RazorpayPayment, RazorpaySubscription } from './ra
 
 export type PlanKey = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly';
 
-/** Companies pay in US dollars (cards) or Indian rupees (cards, UPI, netbanking). */
+/**
+ * New payments are charged only in US dollars. Rupee prices stay below for subscriptions
+ * and orders that were started in rupees before dollars-only, so their renewals still work.
+ */
 export const CURRENCIES = ['USD', 'INR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
-/** Plans made before rupee prices existed are in dollars. */
+/** The currency of every new payment. */
 export const DEFAULT_CURRENCY: Currency = 'USD';
 
 interface PlanDef {
@@ -91,8 +94,6 @@ export const planDto = (key: PlanKey = 'verified-monthly', currency: Currency = 
   const taxable = Math.round(total / (1 + GST_RATE));
   return { name: plan.name, taxable, gst: total - taxable, total, gstRate: GST_RATE, currency, interval: plan.interval };
 };
-/** One plan in every currency, for the price switch on the website. */
-export const planPrices = (key: PlanKey): Record<Currency, PlanDto> => ({ USD: planDto(key, 'USD'), INR: planDto(key, 'INR') });
 
 const verifiedPlanKey = (interval: Interval | undefined): PlanKey => (interval === 'yearly' ? 'verified-yearly' : 'verified-monthly');
 const planOf = (subscription: Pick<Subscription, 'product' | 'interval'>): PlanDef =>
@@ -113,8 +114,6 @@ export interface BillingDto {
   /** The monthly plan; `plans` has both billing periods. */
   plan: PlanDto;
   plans: Record<Interval, PlanDto>;
-  /** Both billing periods in each currency the company can pay in. */
-  prices: Record<Currency, Record<Interval, PlanDto>>;
   company: { id: string; name: string; status: string; verified: boolean } | null;
   subscription: { id: string; status: SubscriptionStatus; interval: Interval; currency: Currency; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
   verification: (Omit<Verification, '_id' | 'companyId' | 'submittedAt' | 'decidedAt'> & { submittedAt: string; decidedAt: string | null }) | null;
@@ -169,7 +168,7 @@ export class BillingService {
   /** What the admin sees on the plan settings page. Secrets are never returned. */
   async settingsForAdmin() {
     const keys = Object.keys(PLANS) as PlanKey[];
-    const settingIds = keys.flatMap((key) => CURRENCIES.map((currency) => planSetting(PLANS[key], currency, this.testMode)));
+    const settingIds = keys.map((key) => planSetting(PLANS[key], DEFAULT_CURRENCY, this.testMode));
     const stored = await SettingModel.find({ _id: { $in: settingIds } }).lean<Array<{ _id: string; value?: string }>>();
     const storedId = (key: PlanKey, currency: Currency = DEFAULT_CURRENCY) => stored.find((row) => row._id === planSetting(PLANS[key], currency, this.testMode))?.value ?? '';
     const keyId = this.razorpay?.config.keyId ?? '';
@@ -180,14 +179,13 @@ export class BillingService {
       webhookConfigured: Boolean(this.razorpay?.config.webhookSecret),
       planId: this.planId ?? storedId('verified-monthly'),
       plan: planDto(),
-      plans: keys.flatMap((key) =>
-        CURRENCIES.map((currency) => ({
-          key,
-          product: PLANS[key].product,
-          ...planDto(key, currency),
-          planId: key === 'verified-monthly' && currency === DEFAULT_CURRENCY && this.planId ? this.planId : storedId(key, currency),
-        })),
-      ),
+      // Only the dollar plans: nothing new is charged in rupees.
+      plans: keys.map((key) => ({
+        key,
+        product: PLANS[key].product,
+        ...planDto(key, DEFAULT_CURRENCY),
+        planId: key === 'verified-monthly' && this.planId ? this.planId : storedId(key, DEFAULT_CURRENCY),
+      })),
       seller: this.seller,
     };
   }
@@ -206,10 +204,6 @@ export class BillingService {
       keyId: this.razorpay?.config.keyId ?? null,
       plan: planDto(),
       plans: { monthly: planDto('verified-monthly'), yearly: planDto('verified-yearly') },
-      prices: {
-        USD: { monthly: planDto('verified-monthly', 'USD'), yearly: planDto('verified-yearly', 'USD') },
-        INR: { monthly: planDto('verified-monthly', 'INR'), yearly: planDto('verified-yearly', 'INR') },
-      },
       company: company ? { id: company._id.toString(), name: company.name, status: company.status, verified: company.verified } : null,
       subscription: subscription
         ? {

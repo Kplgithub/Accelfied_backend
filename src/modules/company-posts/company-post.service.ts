@@ -50,8 +50,6 @@ export interface CompanyPostDto {
 export interface CompanyPostOverview {
   enabled: boolean;
   price: { total: number; taxable: number; gst: number; currency: string };
-  /** The price in each currency the company can pay in. */
-  prices: Record<Currency, { total: number; taxable: number; gst: number; currency: string }>;
   reviewHours: number;
   company: { name: string; slug: string; status: string } | null;
   posts: CompanyPostDto[];
@@ -84,7 +82,6 @@ export class CompanyPostService {
     return {
       enabled: Boolean(this.razorpay),
       price: priceIn(DEFAULT_CURRENCY),
-      prices: { USD: priceIn('USD'), INR: priceIn('INR') },
       reviewHours: REVIEW_HOURS,
       company: company ? { name: company.name, slug: company.slug, status: company.status } : null,
       posts: rows.map((row) => toDto({ ...row, body: '' })),

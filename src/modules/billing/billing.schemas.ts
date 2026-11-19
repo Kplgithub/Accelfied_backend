@@ -1,8 +1,14 @@
 import { z } from 'zod';
 import { INTERVALS } from './billing.model.js';
 
-/** What a company can pay in. Leaving it out means US dollars, as before rupee prices. */
-export const currencyField = z.enum(['USD', 'INR']).default('USD');
+/**
+ * Every new payment is charged in US dollars. `INR` is still accepted from a website
+ * built before dollars-only, so its checkout keeps working, but it is charged in dollars too.
+ */
+export const currencyField = z
+  .enum(['USD', 'INR'])
+  .default('USD')
+  .transform((): 'USD' => 'USD');
 
 /** The website may send no body at all: that means the monthly plan in dollars. */
 export const subscribeBody = z.preprocess((value) => value ?? {}, z.object({ interval: z.enum(INTERVALS).default('monthly'), currency: currencyField }));

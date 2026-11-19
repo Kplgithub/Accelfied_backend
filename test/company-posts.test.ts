@@ -222,22 +222,20 @@ describe('Company blog posts', () => {
     expect((await app.inject({ url: '/v1/admin/company-posts' })).statusCode).toBe(401);
   });
 
-  it('takes ₹85 when the company pays in rupees, and invoices it in rupees', async () => {
+  it('charges $1 in dollars even when an old website asks for rupees', async () => {
     const { headers } = await owner('writer@kesar.example.com', 'Kesar Studio');
     const overview = (await app.inject({ url: '/v1/me/company-posts', headers })).json();
-    expect(overview.prices).toEqual({
-      USD: { total: 100, taxable: 85, gst: 15, currency: 'USD' },
-      INR: { total: 8_500, taxable: 7_203, gst: 1_297, currency: 'INR' },
-    });
+    expect(overview.prices).toBeUndefined();
+    expect(overview.price).toEqual({ total: 100, taxable: 85, gst: 15, currency: 'USD' });
     const { id } = (await app.inject({ method: 'POST', url: '/v1/me/company-posts', headers, payload: draft() })).json<{ id: string }>();
     expect((await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/checkout`, headers, payload: { currency: 'EUR' } })).statusCode).toBe(400);
     const checkout = await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/checkout`, headers, payload: { currency: 'INR' } });
     expect(checkout.statusCode).toBe(200);
     const order = checkout.json<{ orderId: string; amount: number; currency: string }>();
-    expect(order).toMatchObject({ amount: 8_500, currency: 'INR' });
+    expect(order).toMatchObject({ amount: 100, currency: 'USD' });
     const confirmed = await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/confirm`, headers, payload: razorpay.pay(order.orderId) });
     expect(confirmed.json().post).toMatchObject({ status: 'pending', paid: true });
     const billing = (await app.inject({ url: '/v1/me/billing', headers })).json();
-    expect(billing.invoices[0]).toMatchObject({ total: 8_500, currency: 'INR' });
+    expect(billing.invoices[0]).toMatchObject({ total: 100, currency: 'USD' });
   });
 });
