@@ -70,6 +70,8 @@ import { CompanyDetailsService } from './modules/company-details/company-details
 import { projectBriefRoutes } from './modules/project-briefs/project-brief.routes.js';
 import { ProjectBriefService } from './modules/project-briefs/project-brief.service.js';
 import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
+import { companySearchRoutes } from './modules/company-search/company-search.routes.js';
+import { CompanySearchService } from './modules/company-search/company-search.service.js';
 
 export interface Services {
   cache: Cache;
@@ -102,6 +104,7 @@ export interface Services {
   briefs: ProjectBriefService;
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
+  companySearch: CompanySearchService;
 }
 
 export interface ServiceOptions {
@@ -163,11 +166,12 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const briefs = new ProjectBriefService(categories, leads);
   const companyImports = new CompanyImportService(cache, categories, website);
   const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
+  const companySearch = new CompanySearchService(cache);
   return {
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, invites, seoStates, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites,
+    companyDetails, briefs, companyImports, companyInvites, companySearch,
   };
 }
 
@@ -276,6 +280,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         leads: services.leads,
       });
       await v1.register(companyRoutes, { companies: services.companies, auth: services.auth });
+      await v1.register(companySearchRoutes, { search: services.companySearch });
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
