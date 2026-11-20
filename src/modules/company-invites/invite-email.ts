@@ -1,4 +1,5 @@
 import type { MailMessage } from '../../lib/mailer.js';
+import { trackedInviteUrl } from './company-invite-clicks.js';
 
 const BRAND = '#C7362F';
 const INK = '#17313B';
@@ -29,10 +30,10 @@ const BENEFITS = [
 export function renderInviteEmail(input: InviteEmailInput): MailMessage {
   const site = input.websiteUrl.replace(/\/+$/, '');
   const claim = Boolean(input.companySlug);
-  const track = `utm_source=company_invite&utm_medium=email&utm_campaign=invite_${input.step}`;
-  const next = claim ? `/claim/${encodeURIComponent(input.companySlug)}` : '/get-listed';
-  const ctaUrl = `${site}/join?as=provider&next=${encodeURIComponent(next)}&${track}`;
-  const profileUrl = claim ? `${site}/profile/${encodeURIComponent(input.companySlug)}?${track}` : '';
+  // Both links pass through the website so the admin panel can show who clicked. The real
+  // destinations (with the campaign tags) are in inviteTargetPath.
+  const ctaUrl = trackedInviteUrl(site, input.unsubscribeToken, 'join', input.step);
+  const profileUrl = claim ? trackedInviteUrl(site, input.unsubscribeToken, 'profile', input.step) : '';
   const unsubscribeUrl = `${site}/unsubscribe?token=${encodeURIComponent(input.unsubscribeToken)}`;
   const company = input.companyName;
   // We usually only know the company, not the person, so every email greets the company.

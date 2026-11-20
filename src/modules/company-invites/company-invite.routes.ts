@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { notFound } from '../../lib/errors.js';
 import { COMPANY_INVITE_STATUSES } from './company-invite.model.js';
+import { INVITE_FALLBACK_PATH, INVITE_LINKS, openInviteLink } from './company-invite-clicks.js';
 import type { CompanyInviteService } from './company-invite.service.js';
 
 /** Most invites one request may add. A bigger CSV is sent in parts by the admin panel. */
@@ -33,12 +34,15 @@ export const adminCompanyInviteRoutes: FastifyPluginAsyncZod<{ invites: CompanyI
         querystring: z.object({
           status: z.enum(COMPANY_INVITE_STATUSES).optional(),
           q: z.string().trim().min(2).max(100).optional(),
+          clicked: z.enum(['yes', 'no']).optional(),
           page: z.coerce.number().int().min(1).max(1000).default(1),
           limit: z.coerce.number().int().min(1).max(100).default(25),
         }),
       },
     },
-    async (request) => invites.list({ status: request.query.status, q: request.query.q }, request.query.page, request.query.limit),
+    async (request) => invites.list(
+        { status: request.query.status, q: request.query.q, clicked: request.query.clicked ? request.query.clicked === 'yes' : undefined },
+        request.query.page, request.query.limit),
   );
 
   app.post(
@@ -83,6 +87,26 @@ export const companyInviteRoutes: FastifyPluginAsyncZod<{ invites: CompanyInvite
       const result = await invites.unsubscribe(request.body.token);
       if (!result) throw notFound('This link is not valid');
       return result;
+    },
+  );
+
+  /** A link in an invite email was opened. The website calls this, then redirects to `path`. */
+  app.post(
+    '/company-invites/click',
+    {
+      schema: {
+        body: z.object({
+          token: z.string().min(10).max(100),
+          link: z.enum(INVITE_LINKS).catch('join'),
+          step: z.coerce.number().int().min(1).max(3).catch(1),
+          record: z.boolean().default(true),
+        }),
+      },
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (request) => {
+      const { token, link, step, record } = request.body;
+      return (await openInviteLink(token, link, step, { record })) ?? { path: INVITE_FALLBACK_PATH };
     },
   );
 };

@@ -32,12 +32,20 @@ const companyInviteSchema = new Schema(
     /** Goes in the unsubscribe link. Not a secret beyond that. */
     unsubscribeToken: { type: String, required: true, unique: true },
     invitedBy: { type: String, default: '' },
+    /** Clicks on the links in our emails (link checkers left out). */
+    clickCount: { type: Number, default: 0 },
+    firstClickedAt: { type: Date },
+    lastClickedAt: { type: Date },
+    /** Which link and which email (1 to 3) the latest click came from. */
+    lastClickedLink: { type: String },
+    lastClickedStep: { type: Number },
   },
   { timestamps: true },
 );
 companyInviteSchema.index({ nextSendAt: 1 }, { partialFilterExpression: { nextSendAt: { $type: 'date' } } });
 companyInviteSchema.index({ status: 1, createdAt: -1 });
 companyInviteSchema.index({ createdAt: -1 });
+companyInviteSchema.index({ firstClickedAt: -1 }, { partialFilterExpression: { firstClickedAt: { $type: 'date' } } });
 
 export interface CompanyInvite {
   _id: Types.ObjectId;
@@ -55,6 +63,11 @@ export interface CompanyInvite {
   joinedAt?: Date | null;
   unsubscribeToken: string;
   invitedBy: string;
+  clickCount?: number;
+  firstClickedAt?: Date | null;
+  lastClickedAt?: Date | null;
+  lastClickedLink?: string;
+  lastClickedStep?: number;
   createdAt: Date;
 }
 export const CompanyInviteModel = model('CompanyInvite', companyInviteSchema);
