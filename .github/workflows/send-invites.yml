@@ -1,0 +1,80 @@
+# Sends the daily company invites committed as CSV in content/invites/ (company,website[,city,service]).
+# Runs on a push that ADDS a list file on main or a claude/* branch; a list is only ever used once.
+# 1. On the runner: invite-emails.mjs finds a public contact email on each company's own website.
+# 2. On the server: send-invites.mjs skips companies already on Accelfied or invited before, keeps
+#    within the daily email budget, and adds the invites through the admin API on 127.0.0.1 with the
+#    key from the server's .env (the admin key never leaves the server). The server's invite worker
+#    sends the first email within 5 minutes, then the follow-ups after 3 and 7 more days.
+# Uses the same secrets as deploy.yml (SSH_HOST, SSH_USER, SSH_PRIVATE_KEY).
+# Optional repository variables: INVITE_LIMIT (new invites per run, default 100),
+# INVITE_DAILY_BUDGET (emails a day incl. follow-ups, default 250 for the Brevo free plan of 300),
+# INVITE_FOLLOW_UPS (false = first email only).
+# The repository is public: logs show company hosts and counts, never email addresses.
+name: Send company invites
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['content/invites/*.csv']
+
+concurrency:
+  group: send-invites
+  cancel-in-progress: false
+
+env:
+  APP_DIR: /home/ubuntu/accelfied-backend
+
+jobs:
+  invite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Find lists added by this push
+        id: lists
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            FILES=$(git diff --name-only --diff-filter=A "$BEFORE" "${{ github.sha }}" -- 'content/invites/*.csv')
+          else
+            # New branch: only the lists added by the pushed commit, never older ones.
+            FILES=$(git diff-tree --no-commit-id --name-only -r --diff-filter=A "${{ github.sha }}" -- 'content/invites/*.csv')
+          fi
+          echo "files=$(echo $FILES)" >> "$GITHUB_OUTPUT"
+          echo "Lists: ${FILES:-none}"
+
+      - name: Find contact emails
+        if: steps.lists.outputs.files != ''
+        run: |
+          for f in ${{ steps.lists.outputs.files }}; do
+            node scripts/invite-emails.mjs "$f" "/tmp/ready-$(basename "$f")"
+          done
+          # One file for the server, header once.
+          echo "email,company,website" > /tmp/ready.csv
+          for f in /tmp/ready-*.csv; do
+            if [ -f "$f" ]; then tail -n +2 "$f" >> /tmp/ready.csv; fi
+          done
+
+      - name: Set up SSH
+        if: steps.lists.outputs.files != ''
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Add the invites on the server
+        if: steps.lists.outputs.files != ''
+        run: |
+          DEST="/tmp/accelfied-invites-${{ github.run_id }}"
+          TARGET="${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}"
+          ssh -i ~/.ssh/deploy_key "$TARGET" "mkdir -p $DEST"
+          scp -i ~/.ssh/deploy_key scripts/invite-emails.mjs scripts/send-invites.mjs /tmp/ready.csv "$TARGET:$DEST/"
+          ssh -i ~/.ssh/deploy_key "$TARGET" "cd $APP_DIR && INVITE_LIMIT='${{ vars.INVITE_LIMIT }}' INVITE_DAILY_BUDGET='${{ vars.INVITE_DAILY_BUDGET }}' INVITE_FOLLOW_UPS='${{ vars.INVITE_FOLLOW_UPS }}' node --env-file=.env $DEST/send-invites.mjs $DEST/ready.csv; code=\$?; rm -rf $DEST; exit \$code"
