@@ -74,7 +74,7 @@ describe('company invites from the admin panel', () => {
     expect(first.text).toContain('Hi Lakeside Apps,');
     expect(first.text).not.toContain('Riya');
     expect(mailer.sent.find((mail) => mail.to === 'hello@amber.example.com')!.html).toContain('Hi Amber Fort Media,');
-    expect(first.html).toContain('/join?as=provider&amp;next=%2Fget-listed');
+    expect(first.html).toMatch(/\/api\/invite\/[\w-]+\?l=join&amp;s=1/);
     expect(first.html).toContain('/unsubscribe?token=');
     expect((await statusOf('founder@lakeside.example.com'))!.status).toBe('sent');
 
@@ -147,7 +147,10 @@ describe('company invites from the admin panel', () => {
     await services.companyInvites.sendDue(new Date());
     const mail = mailer.sent.at(-1)!;
     expect(mail.subject).toBe('Jal Mahal Studio is on Accelfied. Claim your profile');
-    expect(mail.html).toContain('next=%2Fclaim%2Fjal-mahal-studio');
+    expect(mail.html).toMatch(/\/api\/invite\/[\w-]+\?l=profile&amp;s=1/);
+    const token = (await statusOf('studio@jalmahal.example.com'))!.unsubscribeToken;
+    const target = await app.inject({ method: 'POST', url: '/v1/company-invites/click', payload: { token, link: 'join', step: 1, record: false } });
+    expect(target.json<{ path: string }>().path).toContain('next=%2Fclaim%2Fjal-mahal-studio');
     const row = (await statusOf('studio@jalmahal.example.com'))!;
     expect(row.maxSends).toBe(1);
     expect(row.nextSendAt).toBeUndefined();
@@ -168,5 +171,55 @@ describe('company invites from the admin panel', () => {
     } finally {
       await off.app.close();
     }
+  });
+});
+
+describe('invite link clicks', () => {
+  async function click(payload: Record<string, unknown>) {
+    return app.inject({ method: 'POST', url: '/v1/company-invites/click', payload });
+  }
+
+  it('records who clicked, ignores link checkers, and filters the admin list', async () => {
+    await invite([{ email: 'team@hawamahal.example.com', companyName: 'Hawa Mahal Labs' }], false);
+    const sentAt = new Date();
+    await services.companyInvites.sendDue(sentAt);
+    const mail = mailer.sent.at(-1)!;
+    const token = (await statusOf('team@hawamahal.example.com'))!.unsubscribeToken;
+    expect(mail.text).toContain(`/api/invite/${token}?l=join&s=1`);
+    expect(mail.text).not.toContain('/join?as=provider');
+
+    // A mail scanner opening the link right after delivery does not count.
+    const { openInviteLink } = await import('../src/modules/company-invites/company-invite-clicks.js');
+    await openInviteLink(token, 'join', 1, { record: true, now: new Date(sentAt.getTime() + 5_000) });
+    expect((await statusOf('team@hawamahal.example.com'))!.clickCount ?? 0).toBe(0);
+
+    // Neither does a lookup the website marks as not a person.
+    const lookup = await click({ token, link: 'join', step: 1, record: false });
+    expect(lookup.json<{ path: string }>().path).toBe('/join?as=provider&next=%2Fget-listed&utm_source=company_invite&utm_medium=email&utm_campaign=invite_1');
+    expect((await statusOf('team@hawamahal.example.com'))!.clickCount ?? 0).toBe(0);
+
+    // A person opening it a minute later counts.
+    await CompanyInviteModel.updateOne({ unsubscribeToken: token }, { $set: { lastSentAt: new Date(Date.now() - 60_000) } });
+    const res = await click({ token, link: 'join', step: 1 });
+    expect(res.statusCode).toBe(200);
+    await click({ token, link: 'join', step: 1 });
+    const row = (await statusOf('team@hawamahal.example.com'))!;
+    expect(row.clickCount).toBe(2);
+    expect(row.firstClickedAt).toBeInstanceOf(Date);
+    expect(row.lastClickedLink).toBe('join');
+
+    const yes = await app.inject({ method: 'GET', url: '/v1/admin/company-invites?clicked=yes', headers: admin });
+    const page = yes.json<{ items: Array<{ email: string; clickCount: number; firstClickedAt: string }>; clicked: number }>();
+    expect(page.items.map((item) => item.email)).toEqual(['team@hawamahal.example.com']);
+    expect(page.items[0]!.clickCount).toBe(2);
+    expect(page.clicked).toBe(1);
+    const no = await app.inject({ method: 'GET', url: '/v1/admin/company-invites?clicked=no', headers: admin });
+    expect(no.json<{ items: Array<{ email: string }> }>().items.some((item) => item.email === 'team@hawamahal.example.com')).toBe(false);
+  });
+
+  it('sends an unknown or broken link to the join page', async () => {
+    const res = await click({ token: 'not-a-real-token-1234', link: 'weird', step: 'x' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ path: string }>().path).toBe('/join?as=provider');
   });
 });
