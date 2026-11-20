@@ -13,7 +13,7 @@ let services: Services;
 
 beforeAll(async () => {
   ({ app, services } = await setupApp({
-    razorpay: { keyId: 'rzp_test_key', keySecret: razorpay.keySecret, webhookSecret: razorpay.webhookSecret },
+    razorpay: { keyId: 'rzp_live_key', keySecret: razorpay.keySecret, webhookSecret: razorpay.webhookSecret },
     razorpayFetch: razorpay.fetch,
     seller: { legalName: 'Accelfied Pvt Ltd', gstin: '08AAACA1234A1Z5', address: 'Jaipur, Rajasthan' },
   }));
@@ -46,7 +46,7 @@ describe('Verified plan', () => {
     const { headers } = await ownerWithLiveCompany('price@billing.example.com', 'Price Check Studio');
     const overview = await billing(headers);
     expect(overview.enabled).toBe(true);
-    expect(overview.keyId).toBe('rzp_test_key');
+    expect(overview.keyId).toBe('rzp_live_key');
     expect(overview.plan).toEqual({ name: 'Verified plan', taxable: 508, gst: 92, total: 600, gstRate: 0.18, currency: 'USD', interval: 'monthly' });
     expect(overview.plans.yearly).toEqual({ name: 'Verified plan', taxable: 5_000, gst: 900, total: 5_900, gstRate: 0.18, currency: 'USD', interval: 'yearly' });
     expect(overview.subscription).toBeNull();

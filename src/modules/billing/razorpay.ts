@@ -62,6 +62,23 @@ export class RazorpayClient {
     return this.call('GET', `/v1/payments/${encodeURIComponent(id)}`);
   }
 
+  /**
+   * Whether this account (and key mode) knows a subscription or payment. Live keys cannot see
+   * test-mode ids, so false means it was made with the other keys. Network trouble throws.
+   */
+  async exists(kind: 'subscriptions' | 'payments', id: string): Promise<boolean> {
+    const res = await this.fetchFn(`${this.apiUrl}/v1/${kind}/${encodeURIComponent(id)}`, {
+      method: 'GET',
+      headers: { authorization: `Basic ${Buffer.from(`${this.config.keyId}:${this.config.keySecret}`).toString('base64')}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    await res.body?.cancel().catch(() => undefined);
+    if (res.ok) return true;
+    // Razorpay answers an unknown id with 400 ("The id provided does not exist") or 404.
+    if (res.status === 400 || res.status === 404) return false;
+    throw new HttpError(502, 'PAYMENT_PROVIDER_ERROR', `Razorpay answered ${res.status} when checking ${kind}/${id}`);
+  }
+
   /** Checkout returns this signature after the first payment of a subscription. */
   checkoutSignatureValid(paymentId: string, subscriptionId: string, signature: string): boolean {
     return safeEqual(hmac(this.config.keySecret, `${paymentId}|${subscriptionId}`), signature);
