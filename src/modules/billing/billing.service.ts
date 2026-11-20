@@ -9,6 +9,8 @@ import {
   type Product,
   SettingModel,
   SubscriptionModel,
+  TEST_INVOICES,
+  TEST_SUBSCRIPTIONS,
   VerificationModel,
   type Invoice,
   type Subscription,
@@ -17,6 +19,7 @@ import {
   type VerificationStatus,
 } from './billing.model.js';
 import type { ConfirmBody, VerificationBody } from './billing.schemas.js';
+import { modeOfKey, nextInvoiceNumber, type PaymentMode } from './payment-mode.js';
 import type { RazorpayClient, RazorpayPayment, RazorpaySubscription } from './razorpay.js';
 
 export type PlanKey = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly';
@@ -160,9 +163,13 @@ export class BillingService {
     return this.razorpay !== null;
   }
 
-  /** Test keys (rzp_test_) keep their own Razorpay plans; see planSetting. */
+  /** Live or test Razorpay keys. Test keys keep their own plans (see planSetting) and records. */
+  get mode(): PaymentMode {
+    return modeOfKey(this.razorpay?.config.keyId);
+  }
+
   private get testMode(): boolean {
-    return this.razorpay?.config.keyId.startsWith('rzp_test_') ?? false;
+    return this.mode === 'test';
   }
 
   /** What the admin sees on the plan settings page. Secrets are never returned. */
@@ -288,6 +295,7 @@ export class BillingService {
       interval: plan.interval,
       currency,
       ...page,
+      mode: this.mode,
     });
     return { subscriptionId: subscription.id, keyId: razorpay.config.keyId };
   }
@@ -355,6 +363,46 @@ export class BillingService {
     if (event.event === 'subscription.charged' && payment) await this.recordPayment(subscription, payment);
   }
 
+  /**
+   * With live keys, payments made earlier with test keys are not real money. They move to
+   * test_subscriptions and test_invoices (kept, never deleted), so Verified badges, sponsored
+   * places, revenue and company billing pages count real payments only. Older records that
+   * have no mode yet are checked once with Razorpay: an id the live account does not know
+   * was made with test keys. Safe to run on every start; a Razorpay error stops it until the next one.
+   */
+  async setAsideTestRecords(): Promise<{ subscriptions: number; invoices: number }> {
+    const razorpay = this.razorpay;
+    if (!razorpay || this.mode !== 'live') return { subscriptions: 0, invoices: 0 };
+
+    const untaggedSubs = SubscriptionModel.find({ mode: { $exists: false } }, { razorpayId: 1 }).lean<Array<Pick<Subscription, '_id' | 'razorpayId'>>>().cursor();
+    for await (const row of untaggedSubs) {
+      const live = await razorpay.exists('subscriptions', row.razorpayId);
+      await SubscriptionModel.updateOne({ _id: row._id }, { $set: { mode: live ? 'live' : 'test' } });
+    }
+    const untaggedInvoices = InvoiceModel.find({ mode: { $exists: false } }, { razorpayPaymentId: 1 }).lean<Array<Pick<Invoice, '_id' | 'razorpayPaymentId'>>>().cursor();
+    for await (const row of untaggedInvoices) {
+      const live = await razorpay.exists('payments', row.razorpayPaymentId);
+      await InvoiceModel.updateOne({ _id: row._id }, { $set: { mode: live ? 'live' : 'test' } });
+    }
+
+    const subscriptions = await SubscriptionModel.find({ mode: 'test' }).lean<Subscription[]>();
+    const invoices = await InvoiceModel.find({ mode: 'test' }).lean<Invoice[]>();
+    // Copy first, then remove: a crash in between leaves a copy, never a loss. Upserts make reruns harmless.
+    const copyAside = async (rows: Array<{ _id: Types.ObjectId }>, collection: string) => {
+      if (rows.length) await SubscriptionModel.db.collection(collection).bulkWrite(rows.map((row) => ({ replaceOne: { filter: { _id: row._id }, replacement: row, upsert: true } })));
+      return rows.map((row) => row._id);
+    };
+    await SubscriptionModel.deleteMany({ _id: { $in: await copyAside(subscriptions, TEST_SUBSCRIPTIONS) }, mode: 'test' });
+    await InvoiceModel.deleteMany({ _id: { $in: await copyAside(invoices, TEST_INVOICES) }, mode: 'test' });
+
+    // Badges and sponsored places follow the payments that are left.
+    const verifiedCompanies = new Set(subscriptions.filter((row) => row.product !== 'sponsor').map((row) => row.companyId.toString()));
+    for (const companyId of verifiedCompanies) await this.syncBadge(new Types.ObjectId(companyId));
+    const sponsor = subscriptions.find((row) => row.product === 'sponsor');
+    if (sponsor) await Promise.all(this.listeners.map((listener) => listener(sponsor)));
+    return { subscriptions: subscriptions.length, invoices: invoices.length };
+  }
+
   async listVerifications(status: VerificationStatus, page: number, limit: number): Promise<Page<Verification & { company: { slug: string; name: string; website: string } | null; subscriptionStatus: SubscriptionStatus | null }>> {
     const filter = { status };
     const [rows, total] = await Promise.all([
@@ -420,7 +468,7 @@ export class BillingService {
     try {
       await InvoiceModel.create({
         companyId: local.companyId,
-        number: await this.nextInvoiceNumber(paidAt),
+        number: await nextInvoiceNumber(paidAt, local.mode ?? this.mode),
         razorpayPaymentId: payment.id,
         razorpaySubscriptionId: subscription.id,
         description: local.product === 'sponsor' ? `${plan.name}: ${local.pageLabel ?? 'directory page'}, monthly` : `${plan.name}, ${plan.interval}`,
@@ -438,6 +486,7 @@ export class BillingService {
         periodStart: toDate(subscription.current_start),
         periodEnd: toDate(subscription.current_end),
         paidAt,
+        mode: local.mode ?? this.mode,
       });
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
@@ -468,15 +517,6 @@ export class BillingService {
     ]);
     const verified = Boolean(subscription && PAYING_STATUSES.includes(subscription.status) && verification?.status === 'approved');
     await this.companies.setVerified(companyId, verified);
-  }
-
-  /** Invoice numbers run per Indian financial year (April to March): AF/2026-27/00001. */
-  private async nextInvoiceNumber(paidAt: Date): Promise<string> {
-    const ist = new Date(paidAt.getTime() + 5.5 * 3600_000);
-    const startYear = ist.getUTCMonth() >= 3 ? ist.getUTCFullYear() : ist.getUTCFullYear() - 1;
-    const fy = `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
-    const counter = await SettingModel.findOneAndUpdate({ _id: `invoice:${fy}` }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' }).lean<{ seq: number }>();
-    return `AF/${fy}/${String(counter?.seq ?? 1).padStart(5, '0')}`;
   }
 
   /** The Razorpay plan id for one of our plans, made on first use. RAZORPAY_PLAN_ID overrides the monthly Verified plan. */

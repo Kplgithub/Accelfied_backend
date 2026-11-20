@@ -7,7 +7,8 @@ export class FakeRazorpay {
   payments = new Map<string, { id: string; amount: number; currency: string; status: string; created_at: number }>();
   private seq = 0;
 
-  constructor(readonly keySecret: string, readonly webhookSecret: string) {}
+  /** `idTag` keeps ids from two accounts (test and live keys) apart. */
+  constructor(readonly keySecret: string, readonly webhookSecret: string, private readonly idTag = 'test') {}
 
   readonly fetch: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -67,6 +68,6 @@ export class FakeRazorpay {
 
   private id(prefix: string) {
     this.seq += 1;
-    return `${prefix}_test${String(this.seq).padStart(6, '0')}`;
+    return `${prefix}_${this.idTag}${String(this.seq).padStart(6, '0')}`;
   }
 }

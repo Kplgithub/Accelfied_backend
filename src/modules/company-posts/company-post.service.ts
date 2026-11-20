@@ -1,8 +1,9 @@
 import { Types } from 'mongoose';
 import { HttpError, isDuplicateKey, notFound } from '../../lib/errors.js';
 import { toPage, type Page } from '../../lib/request.js';
-import { InvoiceModel, SettingModel, VerificationModel, type Verification } from '../billing/billing.model.js';
+import { InvoiceModel, VerificationModel, type Verification } from '../billing/billing.model.js';
 import { CURRENCIES, DEFAULT_CURRENCY, type Currency, type Seller } from '../billing/billing.service.js';
+import { modeOfKey, nextInvoiceNumber, type PaymentMode } from '../billing/payment-mode.js';
 import type { BlogService } from '../blog/blog.service.js';
 import { CompanyModel } from '../companies/company.model.js';
 import type { CompanyService } from '../companies/company.service.js';
@@ -65,6 +66,11 @@ export class CompanyPostService {
     private readonly razorpay: RazorpayOrders | null,
     private readonly seller: Seller,
   ) {}
+
+  /** Live or test Razorpay keys; test payments get their own invoice series. */
+  private get mode(): PaymentMode {
+    return modeOfKey(this.razorpay?.config.keyId);
+  }
 
   // ---- The company's side ----
 
@@ -277,7 +283,7 @@ export class CompanyPostService {
     try {
       await InvoiceModel.create({
         companyId: post.companyId,
-        number: await nextInvoiceNumber(paidAt),
+        number: await nextInvoiceNumber(paidAt, this.mode),
         razorpayPaymentId: payment.id,
         // Invoices name the Razorpay subscription; a one-time post has its order instead.
         razorpaySubscriptionId: orderId,
@@ -290,6 +296,7 @@ export class CompanyPostService {
         currency: payment.currency || POST_PRICE.currency,
         billedTo: { name: verification?.legalName ?? company?.name ?? 'Company', gstin: buyerGstin, address: verification?.address ?? '' },
         paidAt,
+        mode: this.mode,
       });
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
@@ -399,13 +406,4 @@ async function companyCards(rows: Array<{ companyId: Types.ObjectId }>): Promise
   if (!ids.length) return new Map();
   const found = await CompanyModel.find({ _id: { $in: ids } }, { slug: 1, name: 1, logoUrl: 1, verified: 1 }).lean<Array<CompanyCard & { _id: Types.ObjectId }>>();
   return new Map(found.map((c) => [c._id.toString(), { slug: c.slug, name: c.name, logoUrl: c.logoUrl, verified: c.verified }]));
-}
-
-/** The same numbering as plan invoices: one series per Indian financial year, AF/2026-27/00001. */
-async function nextInvoiceNumber(paidAt: Date): Promise<string> {
-  const ist = new Date(paidAt.getTime() + 5.5 * 3600_000);
-  const startYear = ist.getUTCMonth() >= 3 ? ist.getUTCFullYear() : ist.getUTCFullYear() - 1;
-  const fy = `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
-  const counter = await SettingModel.findOneAndUpdate({ _id: `invoice:${fy}` }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' }).lean<{ seq: number }>();
-  return `AF/${fy}/${String(counter?.seq ?? 1).padStart(5, '0')}`;
 }

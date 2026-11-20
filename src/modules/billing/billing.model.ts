@@ -29,6 +29,8 @@ const subscriptionSchema = new Schema(
     /** Sponsored places only: the directory page, such as "web-development:IN:pune", and its readable name. */
     pageKey: { type: String },
     pageLabel: { type: String },
+    /** Which Razorpay keys made it. Older records have none until the API checks them on start. */
+    mode: { type: String, enum: ['live', 'test'] },
   },
   { timestamps: true },
 );
@@ -51,6 +53,7 @@ export interface Subscription {
   currency?: 'USD' | 'INR';
   pageKey?: string;
   pageLabel?: string;
+  mode?: 'live' | 'test';
   createdAt: Date;
 }
 export const SubscriptionModel = model('Subscription', subscriptionSchema);
@@ -113,6 +116,8 @@ const invoiceSchema = new Schema(
     periodStart: { type: Date },
     periodEnd: { type: Date },
     paidAt: { type: Date, required: true },
+    /** Which Razorpay keys took the payment; see the subscription field. */
+    mode: { type: String, enum: ['live', 'test'] },
   },
   { timestamps: true },
 );
@@ -136,9 +141,14 @@ export interface Invoice {
   periodStart?: Date | null;
   periodEnd?: Date | null;
   paidAt: Date;
+  mode?: 'live' | 'test';
 }
 export const InvoiceModel = model('Invoice', invoiceSchema);
 
 /** Small key/value store: invoice counters and the Razorpay plan id. */
 const settingSchema = new Schema({ _id: { type: String, required: true }, value: { type: Schema.Types.Mixed }, seq: { type: Number, default: 0 } });
+/** Where payments made with test keys go once live keys are in use: kept, but out of every live count. */
+export const TEST_SUBSCRIPTIONS = 'test_subscriptions';
+export const TEST_INVOICES = 'test_invoices';
+
 export const SettingModel = model('Setting', settingSchema);

@@ -25,7 +25,7 @@ const driver: Mailer =
     : new LogMailer((message) => logMail(message));
 const mailer = new MailQueue(driver, (message, error) => logError(message, error));
 const storage = new LocalStorage(env.UPLOAD_DIR, env.UPLOAD_PUBLIC_URL ?? `${env.WEBSITE_URL.replace(/\/+$/, '')}/uploads`);
-const app = await buildApp(env, createServices(cache, {
+const services = createServices(cache, {
     website,
     mailer,
     log: (message, error) => logError(message, error),
@@ -54,7 +54,8 @@ const app = await buildApp(env, createServices(cache, {
         }
       : {}),
     seller: { legalName: env.SELLER_LEGAL_NAME, gstin: env.SELLER_GSTIN, address: env.SELLER_ADDRESS },
-  }), { uploadsDir: storage.root });
+  });
+const app = await buildApp(env, services, { uploadsDir: storage.root });
 logError = (message, error) => app.log.warn({ err: error }, message);
 logMail = (message) => app.log.info({ mail: message }, 'Email (log driver)');
 
@@ -69,6 +70,14 @@ process.once('SIGTERM', () => void shutdown('SIGTERM'));
 process.once('SIGINT', () => void shutdown('SIGINT'));
 
 await app.listen({ host: env.HOST, port: env.PORT });
+
+// With live Razorpay keys, payments made earlier with test keys stop counting (badges, sponsored places, revenue).
+services.billing
+  .setAsideTestRecords()
+  .then((moved) => {
+    if (moved.subscriptions || moved.invoices) app.log.info(moved, 'Moved test-mode payments to test_subscriptions and test_invoices');
+  })
+  .catch((error: unknown) => logError('Could not set aside test-mode payments; will retry on next start', error));
 
 // Production starts with autoIndex off. Build any index that does not exist yet (new
 // collections and new fields) in the background; existing indexes are left untouched.
