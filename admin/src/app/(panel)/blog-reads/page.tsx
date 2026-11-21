@@ -73,7 +73,7 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
         ]}
       />
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <SectionTitle title="Views per day" note={`${formatCount(totals.views)} in this period`} />
           <TrendChart label="Blog views per day" points={data.series.map((point) => ({ bucket: point.bucket, value: point.views }))} />
@@ -84,7 +84,7 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card>
           <SectionTitle title="How far people scroll" note="Share of views that reached each point of the post" />
           <ShareList items={depthRows(totals)} of={totals.views} />
@@ -109,7 +109,7 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="table-cards w-full min-w-[760px] text-sm">
               <thead className="border-b border-line bg-paper text-left text-ink-soft">
                 <tr>
                   <th scope="col" className="px-5 py-3 font-medium">
@@ -134,7 +134,7 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
               <tbody className="divide-y divide-line">
                 {data.posts.items.map((row) => (
                   <tr key={row.post._id} className="hover:bg-paper/60">
-                    <td className="max-w-[22rem] px-5 py-3.5">
+                    <td data-label="Post" className="max-w-[22rem] px-5 py-3.5">
                       <Link href={`/blog-reads/${row.post._id}?days=${days}`} className="line-clamp-2 font-medium text-ink hover:text-accent hover:underline">
                         {row.post.title}
                       </Link>
@@ -144,12 +144,12 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3.5 text-right font-medium text-ink tabular-nums">{formatCount(row.views)}</td>
-                    <td className="px-3 py-3.5 text-right text-ink tabular-nums">{formatCount(row.readers)}</td>
-                    <td className="px-3 py-3.5 text-right text-ink tabular-nums">{formatDuration(row.avgSeconds)}</td>
-                    <td className="px-3 py-3.5 text-right text-ink tabular-nums">{percent(row.depth.p100, row.views)}</td>
-                    <td className="px-3 py-3.5 text-right text-ink tabular-nums">{formatDuration(row.seconds)}</td>
-                    <td className="px-5 py-3.5 text-right text-ink tabular-nums">{percent(row.time.s30, row.views)}</td>
+                    <td data-label="Views" className="px-3 py-3.5 text-right font-medium text-ink tabular-nums">{formatCount(row.views)}</td>
+                    <td data-label="Readers" className="px-3 py-3.5 text-right text-ink tabular-nums">{formatCount(row.readers)}</td>
+                    <td data-label="Avg time" className="px-3 py-3.5 text-right text-ink tabular-nums">{formatDuration(row.avgSeconds)}</td>
+                    <td data-label="Finished" className="px-3 py-3.5 text-right text-ink tabular-nums">{percent(row.depth.p100, row.views)}</td>
+                    <td data-label="Total time" className="px-3 py-3.5 text-right text-ink tabular-nums">{formatDuration(row.seconds)}</td>
+                    <td data-label="Read 30s+" className="px-5 py-3.5 text-right text-ink tabular-nums">{percent(row.time.s30, row.views)}</td>
                   </tr>
                 ))}
               </tbody>

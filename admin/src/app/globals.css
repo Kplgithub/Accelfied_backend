@@ -107,3 +107,53 @@ body {
 .prose-post a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .prose-post strong { color: var(--ink); font-weight: 600; }
 .prose-post blockquote { border-left: 3px solid var(--brand); padding-left: 1em; font-style: italic; color: var(--ink); }
+
+/*
+ * Tables on phones: each row becomes a small card. The first cell is the row's title,
+ * the rest show as label + value pairs (labels come from each cell's data-label).
+ */
+@media (max-width: 639px) {
+  table.table-cards {
+    min-width: 0;
+  }
+  table.table-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table.table-cards,
+  table.table-cards tbody {
+    display: block;
+  }
+  table.table-cards tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem 1rem;
+    padding: 0.9rem 1rem;
+  }
+  table.table-cards td {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  table.table-cards td:first-child {
+    grid-column: 1 / -1;
+  }
+  table.table-cards td:not(:first-child)[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.1rem;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--ink-faint);
+  }
+  table.table-cards td:empty {
+    display: none;
+  }
+}

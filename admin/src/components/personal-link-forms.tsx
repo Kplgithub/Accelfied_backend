@@ -50,7 +50,7 @@ export function PersonalLinkForm() {
   return (
     <div>
       <form action={action} key={state.url ? state.done : undefined} className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Company name">
             <input name="companyName" required minLength={2} maxLength={120} placeholder="Brightcode Labs" className={inputClass} />
           </Field>

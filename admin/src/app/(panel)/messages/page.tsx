@@ -53,7 +53,7 @@ export default async function ContactMessagesPage({ searchParams }: PageProps<'/
                 </ActionForm>
               </div>
               <p className="mt-3 text-[15px] whitespace-pre-line text-ink-soft">{item.message}</p>
-              <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+              <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
                 <Detail label="Email">
                   <a href={`mailto:${item.email}?subject=${encodeURIComponent('Re: your message to Accelfied')}`} className="text-accent hover:underline">
                     {item.email}

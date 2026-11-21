@@ -35,11 +35,11 @@ export default async function ReportsPage() {
   return (
     <>
       <PageHeader title="Reports" intro="Download any list as Excel, CSV or PDF. Dates are whole days in IST, newest rows first." />
-      <form action="/reports/download" method="get" className="grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <form action="/reports/download" method="get" className="grid grid-cols-1 max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card>
           <fieldset>
             <legend className="font-display text-lg font-semibold">1. Pick a report</legend>
-            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {REPORTS.map((report, index) => (
                 <label key={report.value} className="cursor-pointer rounded-xl border border-line p-3 transition-colors hover:border-line-strong has-checked:border-accent has-checked:bg-accent-tint">
                   <span className="flex items-center gap-2">

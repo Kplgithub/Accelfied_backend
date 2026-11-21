@@ -29,7 +29,9 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
   const asked = Number((await searchParams).days);
   const days = RANGES.find((range) => range.days === asked)?.days ?? 30;
   const data = await adminGet<Analytics>('/analytics', { days });
-  const money = data.series.filter((series) => series.unit === 'cents');
+  // Everything is charged in dollars now; rupee totals show only for a period that still has old rupee payments.
+  const shown = data.series.filter((series) => !(series.unit === 'cents' && series.currency === 'INR' && series.total === 0));
+  const money = shown.filter((series) => series.unit === 'cents');
   const counts = data.series.filter((series) => series.unit !== 'cents');
 
   return (
@@ -53,8 +55,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         }
       />
 
-      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        {data.series.map((series) => (
+      <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+        {shown.map((series) => (
           <div key={series.key} className="rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
             <dt className="text-sm text-ink-soft">{series.label}</dt>
             <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{series.unit === 'cents' ? formatCents(series.total, series.currency) : formatCount(series.total)}</dd>
@@ -69,7 +71,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         </Card>
       ))}
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         {counts.map((series) => (
           <Card key={series.key}>
             <ChartTitle title={series.label} note={`${formatCount(series.total)} in this period`} />
@@ -78,7 +80,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
         {BREAKDOWNS.map((item) => (
           <Card key={item.key}>
             <ChartTitle title={item.title} note={item.note} />

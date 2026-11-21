@@ -28,7 +28,7 @@ export default async function PlanPage() {
   return (
     <>
       <PageHeader title="Plan and Razorpay" intro="How the Verified plan and sponsored places are charged. Keys are kept on the server only and never shown in full here." />
-      <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 max-w-5xl gap-6 lg:grid-cols-2">
         <Card>
           <h2 className="font-display text-lg font-semibold">Prices</h2>
           <ul className="mt-4 divide-y divide-line">
@@ -85,7 +85,7 @@ export default async function PlanPage() {
             <p className="border-t border-line px-6 py-5 text-sm text-ink-faint">No company sponsors a page yet.</p>
           ) : (
             <div className="overflow-x-auto border-t border-line">
-              <table className="w-full min-w-[640px] text-left text-sm">
+              <table className="table-cards w-full min-w-[640px] text-left text-sm">
                 <thead className="bg-paper text-xs text-ink-faint">
                   <tr>
                     <th className="px-6 py-3 font-medium">Page</th>
@@ -97,8 +97,8 @@ export default async function PlanPage() {
                 <tbody className="divide-y divide-line">
                   {sponsorships.items.map((row) => (
                     <tr key={`${row.pageKey}:${row.company?.slug ?? row.since}`}>
-                      <td className="px-6 py-3 text-ink">{row.pageLabel}</td>
-                      <td className="px-6 py-3">
+                      <td data-label="Page" className="px-6 py-3 text-ink">{row.pageLabel}</td>
+                      <td data-label="Company" className="px-6 py-3">
                         {row.company ? (
                           <a href={profileUrl(row.company.slug)} target="_blank" rel="noreferrer" className="text-accent hover:underline">
                             {row.company.name}
@@ -107,11 +107,11 @@ export default async function PlanPage() {
                           'Removed company'
                         )}
                       </td>
-                      <td className="px-6 py-3 text-ink-soft">
+                      <td data-label="Paid until" className="px-6 py-3 text-ink-soft">
                         {row.currentEnd ? formatDateTime(row.currentEnd) : 'First payment pending'}
                         {row.cancelAtCycleEnd && <span className="block text-xs text-saffron-ink">Cancelled, ends then</span>}
                       </td>
-                      <td className="px-6 py-3 text-ink-soft">{formatDateTime(row.since)}</td>
+                      <td data-label="Since" className="px-6 py-3 text-ink-soft">{formatDateTime(row.since)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -122,7 +122,7 @@ export default async function PlanPage() {
 
         <Card className="lg:col-span-2">
           <h2 className="font-display text-lg font-semibold">Seller on GST invoices</h2>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Detail label="Registered name">{seller.legalName || 'Not set'}</Detail>
             <Detail label="GSTIN">{seller.gstin || 'Not set'}</Detail>
             <Detail label="Address">{seller.address || 'Not set'}</Detail>

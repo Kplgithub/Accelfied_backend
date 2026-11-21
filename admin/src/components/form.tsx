@@ -82,3 +82,13 @@ export function Toggle({ name, label, defaultChecked, hint }: { name: string; la
     </label>
   );
 }
+
+/** Save button that stays on screen at the bottom while a long form scrolls. */
+export function SaveBar({ note, children }: { note: ReactNode; children: ReactNode }) {
+  return (
+    <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface/95 px-4 py-3 shadow-[var(--shadow-lift)] backdrop-blur-md">
+      <p className="min-w-0 text-sm text-ink-soft">{note}</p>
+      {children}
+    </div>
+  );
+}

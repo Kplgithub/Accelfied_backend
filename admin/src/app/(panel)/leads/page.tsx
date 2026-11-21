@@ -35,7 +35,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
                 <span className="text-sm text-ink-soft">{lead.company ? `to ${lead.company.name}` : 'open brief, no company chosen'}</span>
               </div>
               <p className="mt-3 text-[15px] whitespace-pre-line text-ink-soft">{lead.description}</p>
-              <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-5">
+              <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-5">
                 <Detail label="Client">
                   {lead.contact.name}
                   {lead.contact.companyName ? `, ${lead.contact.companyName}` : ''}

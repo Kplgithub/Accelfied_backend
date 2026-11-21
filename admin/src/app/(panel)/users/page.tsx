@@ -39,7 +39,7 @@ export default async function UsersPage({ searchParams }: PageProps<'/users'>) {
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="table-cards w-full min-w-[720px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-3 font-medium">Name</th>
@@ -53,7 +53,7 @@ export default async function UsersPage({ searchParams }: PageProps<'/users'>) {
               <tbody className="divide-y divide-line">
                 {data.items.map((user) => (
                   <tr key={user._id} className="hover:bg-paper/60">
-                    <td className="px-5 py-3">
+                    <td data-label="Name" className="px-5 py-3">
                       <Link href={`/users/${user._id}`} className="font-medium text-ink hover:text-accent hover:underline">
                         {user.firstName} {user.lastName}
                       </Link>
@@ -62,11 +62,11 @@ export default async function UsersPage({ searchParams }: PageProps<'/users'>) {
                         {!user.emailVerified && <span className="ml-1.5 text-saffron-ink">· not confirmed</span>}
                       </p>
                     </td>
-                    <td className="px-5 py-3 text-ink-soft">{user.accountType === 'provider' ? 'Company' : 'Client'}</td>
-                    <td className="px-5 py-3 text-ink-soft">{user.signIn.map((item) => SIGN_IN[item] ?? item).join(', ') || 'None'}</td>
-                    <td className="px-5 py-3 text-ink-soft tabular-nums">{formatDateTime(user.createdAt)}</td>
-                    <td className="px-5 py-3 text-ink-soft tabular-nums">{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Never'}</td>
-                    <td className="px-5 py-3">
+                    <td data-label="Type" className="px-5 py-3 text-ink-soft">{user.accountType === 'provider' ? 'Company' : 'Client'}</td>
+                    <td data-label="Signs in with" className="px-5 py-3 text-ink-soft">{user.signIn.map((item) => SIGN_IN[item] ?? item).join(', ') || 'None'}</td>
+                    <td data-label="Joined" className="px-5 py-3 text-ink-soft tabular-nums">{formatDateTime(user.createdAt)}</td>
+                    <td data-label="Last login" className="px-5 py-3 text-ink-soft tabular-nums">{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Never'}</td>
+                    <td data-label="Status" className="px-5 py-3">
                       <Pill tone={user.status}>{user.status === 'active' ? 'Active' : 'Suspended'}</Pill>
                     </td>
                   </tr>

@@ -45,7 +45,7 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
         intro="Make a join link for a company you message yourself (WhatsApp, your own email). It opens accelfied.com/join, and you see here who opened it and when. Nothing is emailed from Accelfied."
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-3 gap-3">
         {[
           ['Links made', data.all],
           ['Opened', data.clicked],
@@ -86,7 +86,7 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-left text-sm">
+            <table className="table-cards w-full min-w-[960px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-3 font-medium">Company</th>
@@ -101,18 +101,18 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
                   const url = `${WEBSITE_URL}/join?ref=${encodeURIComponent(link.ref)}`;
                   return (
                     <tr key={link.id} className="align-top hover:bg-paper/60">
-                      <td className="px-5 py-3">
+                      <td data-label="Company" className="px-5 py-3">
                         <p className="font-medium text-ink">{link.companyName}</p>
                         {link.note && <p className="text-xs text-ink-faint">{link.note}</p>}
                       </td>
-                      <td className="px-5 py-3">
+                      <td data-label="Link" className="px-5 py-3">
                         <p className="max-w-[320px] truncate font-mono text-xs text-ink-soft">{url}</p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           <CopyButton value={url} label="Copy link" />
                           <CopyButton value={personalMessage(link.companyName, url)} label="Copy message" />
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-xs">
+                      <td data-label="Opened" className="px-5 py-3 text-xs">
                         {link.firstClickedAt ? (
                           <>
                             <span className="inline-flex rounded-full bg-accent-tint px-2.5 py-0.5 font-medium text-accent-strong">
@@ -127,11 +127,11 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
                           <span className="text-ink-faint">Not yet</span>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-xs text-ink-soft">
+                      <td data-label="Made" className="px-5 py-3 text-xs text-ink-soft">
                         {formatDateTime(link.createdAt)}
                         {link.createdBy && <p className="text-ink-faint">{link.createdBy}</p>}
                       </td>
-                      <td className="px-5 py-3">
+                      <td data-label="" className="px-5 py-3">
                         <PersonalLinkDelete id={link.id} />
                       </td>
                     </tr>

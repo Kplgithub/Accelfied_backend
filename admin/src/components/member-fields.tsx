@@ -31,7 +31,7 @@ export function MemberFields({ role: startRole = 'moderator', permissions: start
       </label>
       <fieldset className="mt-4">
         <legend className="text-sm font-medium text-ink">Sections they can open</legend>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {PERMISSIONS.map((item) => (
             <label key={item.key} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-ink-soft hover:bg-paper">
               <input
