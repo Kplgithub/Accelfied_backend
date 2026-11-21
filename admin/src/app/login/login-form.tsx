@@ -26,7 +26,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={pending}
-        className="h-11 w-full cursor-pointer rounded-full btn-go font-medium text-white transition-colors disabled:opacity-60"
+        className="h-11 w-full cursor-pointer rounded-full bg-brand font-medium text-white transition-colors hover:bg-brand-strong disabled:opacity-60"
       >
         {pending ? 'Checking…' : 'Log in'}
       </button>

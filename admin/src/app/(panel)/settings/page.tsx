@@ -134,7 +134,7 @@ export default async function SettingsPage() {
           </SaveBar>
         </div>
         <aside className="hidden xl:block">
-          <nav aria-label="Sections" className="sticky top-20 rounded-[var(--radius-card)] glass-card p-4">
+          <nav aria-label="Sections" className="sticky top-20 rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
             <p className="text-xs font-semibold tracking-[0.12em] text-ink-faint uppercase">On this page</p>
             <ul className="mt-2 space-y-0.5 text-sm">
               {SECTIONS.map((section) => (

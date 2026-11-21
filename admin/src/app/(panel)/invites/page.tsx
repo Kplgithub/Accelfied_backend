@@ -302,7 +302,7 @@ function Segment({ label, name, current, options, keep }: { label: string; name:
               key={option.value || 'any'}
               href={`/invites${query.size ? `?${query}` : ''}${LIST}`}
               aria-current={active ? 'page' : undefined}
-              className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${active ? 'bg-gradient-to-br from-night-soft to-ink text-white shadow-[0_8px_18px_-8px_rgb(23_49_59/0.7)]' : 'text-ink-soft hover:text-ink'}`}
+              className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${active ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
             >
               {option.label}
             </Link>

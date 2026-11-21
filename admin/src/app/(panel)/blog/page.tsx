@@ -31,7 +31,7 @@ export default async function BlogPage({ searchParams }: PageProps<'/blog'>) {
         title="Blog"
         intro="Articles, company features and personal interviews. Company posts also show on that company's profile."
         action={
-          <Link href="/blog/new" className="inline-flex h-10 items-center gap-2 rounded-full btn-go px-5 text-sm font-medium text-white">
+          <Link href="/blog/new" className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-5 text-sm font-medium text-white hover:bg-brand-strong">
             <PenLine className="size-4" aria-hidden="true" /> Write a post
           </Link>
         }

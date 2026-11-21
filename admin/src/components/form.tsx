@@ -10,7 +10,7 @@ export const inputClass =
   'mt-1 block w-full rounded-xl border border-line-strong bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-accent focus:ring-2 focus:ring-accent/20';
 
 const BUTTONS = {
-  go: 'btn-go text-white',
+  go: 'bg-brand text-white hover:bg-brand-strong',
   dark: 'bg-ink text-white hover:bg-night-soft',
   plain: 'bg-surface text-ink ring-1 ring-line-strong hover:bg-paper',
   stop: 'bg-surface text-danger ring-1 ring-danger/40 hover:bg-danger-tint',

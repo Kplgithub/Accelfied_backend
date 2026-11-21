@@ -83,7 +83,7 @@ export default async function ReportsPage() {
                 ))}
               </div>
             </fieldset>
-            <button type="submit" className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full btn-go text-sm font-medium text-white">
+            <button type="submit" className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand text-sm font-medium text-white hover:bg-brand-strong">
               <Download className="size-4" aria-hidden="true" /> Download report
             </button>
           </Card>

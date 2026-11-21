@@ -52,9 +52,9 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
               <Link
                 key={item.href}
                 href={item.href}
-                className="group rounded-[var(--radius-card)] glass-card p-4 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 sm:p-5"
+                className="group rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] sm:p-5"
               >
-                <span className={`mb-3 grid size-9 place-items-center rounded-xl text-white ${count ? 'bg-gradient-to-br from-[#e0554c] to-brand-strong' : 'bg-gradient-to-br from-accent to-ink'}`}>
+                <span className={`mb-3 grid size-9 place-items-center rounded-xl ${count ? 'bg-brand-tint text-brand' : 'bg-accent-tint text-accent'}`}>
                   <item.icon className="size-4" aria-hidden="true" />
                 </span>
                 <p className="text-sm text-ink-soft">{item.label}</p>

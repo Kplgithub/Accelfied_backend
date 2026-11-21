@@ -12,7 +12,7 @@ export interface Choice {
 }
 
 const TONES = {
-  go: 'btn-go text-white',
+  go: 'bg-brand text-white hover:bg-brand-strong',
   stop: 'bg-surface text-danger ring-1 ring-danger/40 hover:bg-danger-tint',
   plain: 'bg-surface text-ink ring-1 ring-line-strong hover:bg-paper',
 };

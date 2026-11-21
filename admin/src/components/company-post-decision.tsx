@@ -49,7 +49,7 @@ export function CompanyPostDecision({ id, title }: { id: string; title: string }
               key="confirm"
               type="submit"
               disabled={pending}
-              className={`${button} ${mode === 'approve' ? 'btn-go text-white' : 'bg-surface text-danger ring-1 ring-danger/40 hover:bg-danger-tint'}`}
+              className={`${button} ${mode === 'approve' ? 'bg-brand text-white hover:bg-brand-strong' : 'bg-surface text-danger ring-1 ring-danger/40 hover:bg-danger-tint'}`}
             >
               {pending ? 'Saving…' : mode === 'approve' ? 'Confirm: publish on the blog' : 'Confirm: send back'}
             </button>
@@ -59,7 +59,7 @@ export function CompanyPostDecision({ id, title }: { id: string; title: string }
             <button key="reject" type="button" onClick={() => setMode('reject')} className={`${button} bg-surface text-danger ring-1 ring-danger/40 hover:bg-danger-tint`}>
               Send back
             </button>
-            <button key="approve" type="button" onClick={() => setMode('approve')} className={`${button} btn-go text-white`}>
+            <button key="approve" type="button" onClick={() => setMode('approve')} className={`${button} bg-brand text-white hover:bg-brand-strong`}>
               Approve and publish
             </button>
           </>
