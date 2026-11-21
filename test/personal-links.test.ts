@@ -21,14 +21,15 @@ interface Link {
   ref: string;
   companyName: string;
   note: string;
+  phone: string;
   createdBy: string;
   clickCount: number;
   firstClickedAt: string | null;
   lastClickedAt: string | null;
 }
 
-async function create(companyName: string, note = '') {
-  const res = await app.inject({ method: 'POST', url: '/v1/admin/personal-links', headers: admin, payload: { companyName, note } });
+async function create(companyName: string, note = '', phone?: string) {
+  const res = await app.inject({ method: 'POST', url: '/v1/admin/personal-links', headers: admin, payload: { companyName, note, ...(phone ? { phone } : {}) } });
   expect(res.statusCode).toBe(201);
   return res.json<Link>();
 }
@@ -51,6 +52,15 @@ describe('personal links', () => {
     expect(a).toMatchObject({ companyName: 'Lakeside Apps', note: 'Riya, +91 98290 00000', createdBy: 'ops@accelfied.test', clickCount: 0, firstClickedAt: null });
     const bad = await app.inject({ method: 'POST', url: '/v1/admin/personal-links', headers: admin, payload: { companyName: 'x' } });
     expect(bad.statusCode).toBe(400);
+  });
+
+  it('keeps a WhatsApp number in international form and refuses a broken one', async () => {
+    const withPhone = await create('Hawa Mahal Digital', '', '098290 12345');
+    expect(withPhone.phone).toBe('919829012345');
+    expect((await create('Jal Mahal Tech', '', '+971 50 123 4567')).phone).toBe('971501234567');
+    const bad = await app.inject({ method: 'POST', url: '/v1/admin/personal-links', headers: admin, payload: { companyName: 'Nahargarh Labs', phone: '12345' } });
+    expect(bad.statusCode).toBe(400);
+    await PersonalLinkModel.deleteMany({ ref: { $in: ['hawa-mahal-digital', 'jal-mahal-tech'] } });
   });
 
   it('gives a second link for the same name its own number', async () => {

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { StatTile } from '@/components/stat-tile';
 import { InviteManyForm, InviteOneForm, InviteRowActions } from '@/components/company-invite-forms';
 import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox } from '@/components/ui';
 import { adminGet } from '@/lib/api';
@@ -49,6 +50,8 @@ interface Invite {
 }
 
 const CLICKED = ['yes', 'no'] as const;
+/** The tiles jump to the list, which sits below the forms. */
+const LIST = '#all-invites';
 type Clicked = (typeof CLICKED)[number];
 const LINK_LABEL: Record<string, string> = { join: 'Join button', profile: 'Profile link' };
 const STEP_LABEL = ['', 'first email', 'follow-up 1', 'last follow-up'];
@@ -86,19 +89,12 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
       )}
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {[
-          ['Invited', all],
-          ['Waiting to send', data.counts.queued],
-          ['Clicked the link', data.clicked],
-          ['Click rate', `${clickRate}%`],
-          ['Joined', data.counts.joined],
-          ['Join rate', `${joinRate}%`],
-        ].map(([label, value]) => (
-          <Card key={label as string}>
-            <p className="text-xs text-ink-faint">{label}</p>
-            <p className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{value}</p>
-          </Card>
-        ))}
+        <StatTile label="Invited" value={all} href={`/invites${LIST}`} active={!status && !clicked} />
+        <StatTile label="Waiting to send" value={data.counts.queued} href={`/invites?status=queued${LIST}`} active={status === 'queued' && !clicked} />
+        <StatTile label="Clicked the link" value={data.clicked} href={`/invites?clicked=yes${LIST}`} active={clicked === 'yes' && !status} />
+        <StatTile label="Click rate" value={`${clickRate}%`} />
+        <StatTile label="Joined" value={data.counts.joined} href={`/invites?status=joined${LIST}`} active={status === 'joined' && !clicked} />
+        <StatTile label="Join rate" value={`${joinRate}%`} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -113,7 +109,9 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
       </div>
 
       <div className="mt-10 mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="font-display text-xl font-semibold text-ink">All invites</h2>
+        <h2 id="all-invites" className="scroll-mt-20 font-display text-xl font-semibold text-ink">
+          {clicked === 'yes' && !status ? 'Companies that clicked the link' : 'All invites'}
+        </h2>
         <SearchBox
           action="/invites"
           defaultValue={q}

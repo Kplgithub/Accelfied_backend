@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { notFound } from '../../lib/errors.js';
-import { createPersonalLink, deletePersonalLink, listPersonalLinks, recordPersonalLinkClick } from './personal-link.service.js';
+import { createPersonalLink, deletePersonalLink, listPersonalLinks, normalizePhone, recordPersonalLinkClick } from './personal-link.service.js';
 
 const objectId = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i) });
 
@@ -34,6 +34,12 @@ export const adminPersonalLinkRoutes: FastifyPluginAsyncZod = async (app) => {
         body: z.object({
           companyName: z.string().trim().min(2).max(120),
           note: z.string().trim().max(200).default(''),
+          phone: z
+            .string()
+            .trim()
+            .max(30)
+            .default('')
+            .refine((value) => !value || normalizePhone(value) !== '', 'Enter a valid WhatsApp number, like 98290 00000 or +91 98290 00000'),
         }),
       },
     },
