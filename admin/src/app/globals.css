@@ -142,10 +142,20 @@ body {
     text-align: left;
     overflow-wrap: anywhere;
   }
-  table.table-cards td:first-child {
+  table.table-cards td:first-child,
+  table.table-cards td.sno + td {
     grid-column: 1 / -1;
   }
-  table.table-cards td:not(:first-child)[data-label]:not([data-label=""])::before {
+  /* On phones the row number sits on its own small line above the row. */
+  table.table-cards td.sno {
+    margin-bottom: -0.4rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+  }
+  table.table-cards td.sno::before {
+    content: 'S.No ';
+  }
+  table.table-cards td:not(:first-child):not(.sno + td)[data-label]:not([data-label=""])::before {
     content: attr(data-label);
     display: block;
     margin-bottom: 0.1rem;

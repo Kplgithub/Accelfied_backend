@@ -1,7 +1,7 @@
 import { Flag } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Decision } from '@/components/decision';
-import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
+import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
@@ -36,12 +36,13 @@ export default async function ReviewReportsPage({ searchParams }: PageProps<'/re
         <Empty>No reports here.</Empty>
       ) : (
         <div className="space-y-4">
-          {data.items.map((report) => (
+          {data.items.map((report, index) => (
             <Card key={report._id}>
               <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Flag className="size-4 text-brand" aria-hidden="true" />
+                    <SerialNo n={serial(data.page, data.limit || 20, index)} />
                     <h2 className="font-display text-lg font-semibold">{REASONS[report.reason]}</h2>
                     {report.byCompanyOwner && <Pill tone="pending">Sent by the company</Pill>}
                   </div>
@@ -102,7 +103,7 @@ export default async function ReviewReportsPage({ searchParams }: PageProps<'/re
           ))}
         </div>
       )}
-      <Pager base="/review-reports" status={status} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <Pager base="/review-reports" status={status} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
     </>
   );
 }

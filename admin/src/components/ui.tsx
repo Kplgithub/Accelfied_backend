@@ -44,27 +44,107 @@ export function StatusTabs({ base, current, tabs }: { base: string; current: str
   );
 }
 
-export function Pager({ base, status, page, totalPages, total }: { base: string; status?: string; page: number; totalPages: number; total: number }) {
-  if (totalPages <= 1) return <p className="mt-4 text-sm text-ink-faint">{total} in total</p>;
+export function Pager({ base, status, page, totalPages, total, perPage }: { base: string; status?: string; page: number; totalPages: number; total: number; perPage?: number }) {
   const href = (target: number) => `${base}?${status ? `status=${status}&` : ''}page=${target}`;
+  return <Pagination href={href} page={page} totalPages={totalPages} total={total} perPage={perPage} />;
+}
+
+/** Row number across pages: row 1 on page 2 of 25 per page is 26. */
+export function serial(page: number, perPage: number, index: number): number {
+  return (Math.max(1, page) - 1) * Math.max(1, perPage) + index + 1;
+}
+
+/** First column of every admin table. */
+export function SnoHead() {
   return (
-    <div className="mt-5 flex items-center justify-between text-sm">
-      <span className="text-ink-faint">
-        Page {page} of {totalPages} · {total} in total
-      </span>
-      <div className="flex gap-2">
-        {page > 1 && (
-          <Link href={href(page - 1)} className="rounded-full px-3.5 py-1.5 font-medium text-ink ring-1 ring-line hover:ring-line-strong">
-            Previous
-          </Link>
-        )}
-        {page < totalPages && (
-          <Link href={href(page + 1)} className="rounded-full px-3.5 py-1.5 font-medium text-ink ring-1 ring-line hover:ring-line-strong">
-            Next
-          </Link>
-        )}
-      </div>
-    </div>
+    <th scope="col" className="sno w-16 px-4 py-3 font-medium whitespace-nowrap">
+      S.No
+    </th>
+  );
+}
+
+export function SnoCell({ n }: { n: number }) {
+  return <td className="sno px-4 py-3 text-ink-faint tabular-nums">{n}</td>;
+}
+
+/** Row number on the card lists (listings, reviews, claims…). */
+export function SerialNo({ n }: { n: number }) {
+  return (
+    <span className="inline-flex h-6 min-w-7 items-center justify-center rounded-md bg-paper-deep px-1.5 text-xs font-semibold text-ink-soft tabular-nums" title="S.No">
+      {n}
+    </span>
+  );
+}
+
+/** Page numbers with gaps: 1 … 4 5 6 … 20. */
+function pageList(current: number, last: number): Array<number | 'gap'> {
+  const wanted = new Set([1, last, current - 1, current, current + 1]);
+  if (current <= 3) [2, 3, 4].forEach((n) => wanted.add(n));
+  if (current >= last - 2) [last - 1, last - 2, last - 3].forEach((n) => wanted.add(n));
+  const sorted = [...wanted].filter((n) => n >= 1 && n <= last).sort((a, b) => a - b);
+  const out: Array<number | 'gap'> = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] > 1) out.push(n - sorted[i - 1] === 2 ? n - 1 : 'gap');
+    out.push(n);
+  });
+  return out;
+}
+
+const PAGE_LINK = 'inline-flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm font-medium tabular-nums transition-colors';
+
+/** "Showing 26–50 of 202" with Previous, page numbers and Next. */
+export function Pagination({ href, page, totalPages, total, perPage }: { href: (page: number) => string; page: number; totalPages: number; total: number; perPage?: number }) {
+  if (total <= 0) return null;
+  const last = Math.max(1, totalPages);
+  const current = Math.min(Math.max(1, page), last);
+  const size = perPage && perPage > 0 ? perPage : Math.ceil(total / last);
+  const from = Math.min(total, (current - 1) * size + 1);
+  const to = Math.min(total, current * size);
+  const count = (n: number) => n.toLocaleString('en-IN');
+  return (
+    <nav aria-label="Pages" className="mt-5 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-ink-faint">
+        Showing <span className="font-medium text-ink tabular-nums">{count(from)}–{count(to)}</span> of{' '}
+        <span className="font-medium text-ink tabular-nums">{count(total)}</span>
+      </p>
+      {last > 1 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {current > 1 ? (
+            <Link href={href(current - 1)} className={`${PAGE_LINK} text-ink ring-1 ring-line hover:ring-line-strong`}>
+              Previous
+            </Link>
+          ) : (
+            <span className={`${PAGE_LINK} text-ink-faint/60 ring-1 ring-line`} aria-disabled="true">
+              Previous
+            </span>
+          )}
+          {pageList(current, last).map((item, index) =>
+            item === 'gap' ? (
+              <span key={`gap-${index}`} className="px-1 text-ink-faint" aria-hidden="true">
+                …
+              </span>
+            ) : item === current ? (
+              <span key={item} aria-current="page" className={`${PAGE_LINK} bg-ink text-white`}>
+                {item}
+              </span>
+            ) : (
+              <Link key={item} href={href(item)} aria-label={`Page ${item}`} className={`${PAGE_LINK} text-ink-soft hover:bg-paper-deep hover:text-ink`}>
+                {item}
+              </Link>
+            ),
+          )}
+          {current < last ? (
+            <Link href={href(current + 1)} className={`${PAGE_LINK} text-ink ring-1 ring-line hover:ring-line-strong`}>
+              Next
+            </Link>
+          ) : (
+            <span className={`${PAGE_LINK} text-ink-faint/60 ring-1 ring-line`} aria-disabled="true">
+              Next
+            </span>
+          )}
+        </div>
+      )}
+    </nav>
   );
 }
 
@@ -110,33 +190,14 @@ export function readQuery<S extends string>(params: Params, statuses: readonly S
 }
 
 /** Pager that keeps the other filters in the URL. */
-export function QueryPager({ base, params, page, totalPages, total }: { base: string; params: Record<string, string | undefined>; page: number; totalPages: number; total: number }) {
+export function QueryPager({ base, params, page, totalPages, total, perPage, hash = '' }: { base: string; params: Record<string, string | undefined>; page: number; totalPages: number; total: number; perPage?: number; hash?: string }) {
   const href = (target: number) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
-    query.set('page', String(target));
-    return `${base}?${query}`;
+    if (target > 1) query.set('page', String(target));
+    return `${base}${query.size ? `?${query}` : ''}${hash}`;
   };
-  return (
-    <div className="mt-5 flex items-center justify-between text-sm">
-      <span className="text-ink-faint">
-        {totalPages > 1 ? `Page ${page} of ${totalPages} · ` : ''}
-        {total.toLocaleString('en-IN')} in total
-      </span>
-      <div className="flex gap-2">
-        {page > 1 && (
-          <Link href={href(page - 1)} className="rounded-full px-3.5 py-1.5 font-medium text-ink ring-1 ring-line hover:ring-line-strong">
-            Previous
-          </Link>
-        )}
-        {page < totalPages && (
-          <Link href={href(page + 1)} className="rounded-full px-3.5 py-1.5 font-medium text-ink ring-1 ring-line hover:ring-line-strong">
-            Next
-          </Link>
-        )}
-      </div>
-    </div>
-  );
+  return <Pagination href={href} page={page} totalPages={totalPages} total={total} perPage={perPage} />;
 }
 
 /** Reads one string search param, trimmed. */

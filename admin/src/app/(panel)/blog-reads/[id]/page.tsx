@@ -19,7 +19,7 @@ import {
   type ReadTotals,
 } from '@/components/blog-reads';
 import { TrendChart } from '@/components/trend-chart';
-import { Card, PageHeader } from '@/components/ui';
+import { Card, PageHeader, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet, ApiError } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatCount, formatDateTime, WEBSITE_URL } from '@/lib/format';
@@ -132,6 +132,7 @@ export default async function PostReadsPage({ params, searchParams }: PageProps<
             <table className="table-cards w-full min-w-[560px] text-sm">
               <thead className="border-b border-line bg-paper text-left text-ink-soft">
                 <tr>
+                  <SnoHead />
                   <th scope="col" className="px-5 py-3 font-medium">
                     Day (IST)
                   </th>
@@ -150,8 +151,9 @@ export default async function PostReadsPage({ params, searchParams }: PageProps<
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {activeDays.map((point) => (
+                {activeDays.map((point, index) => (
                   <tr key={point.bucket}>
+                    <SnoCell n={index + 1} />
                     <td data-label="Day (IST)" className="px-5 py-3 text-ink">{dayLabel.format(new Date(`${point.bucket}T00:00:00Z`))}</td>
                     <td data-label="Views" className="px-3 py-3 text-right font-medium text-ink tabular-nums">{formatCount(point.views)}</td>
                     <td data-label="Readers" className="px-3 py-3 text-right text-ink tabular-nums">{formatCount(point.readers)}</td>

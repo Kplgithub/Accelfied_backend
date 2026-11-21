@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { StatTile } from '@/components/stat-tile';
 import { ConnectRepliesForm, InviteManyForm, InviteOneForm, InviteRowActions } from '@/components/company-invite-forms';
 import Link from 'next/link';
-import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox } from '@/components/ui';
+import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
@@ -178,9 +178,10 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="table-cards w-full min-w-[980px] text-left text-sm">
+            <table className="table-cards w-full min-w-[1000px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
+                  <SnoHead />
                   <th className="px-5 py-3 font-medium">Company</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 font-medium">Emails</th>
@@ -190,11 +191,12 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.items.map((invite) => {
+                {data.items.map((invite, index) => {
                   const active = invite.status === 'queued' || invite.status === 'sent';
                   return (
                     <tr key={invite.id} className="align-top hover:bg-paper/60">
-                      <td data-label="Company" className="px-5 py-3">
+                      <SnoCell n={serial(data.page, data.limit || 25, index)} />
+                      <td data-label="Company" className="min-w-[13rem] px-5 py-3">
                         <p className="font-medium text-ink">{invite.companyName}</p>
                         <p className="text-xs text-ink-faint">
                           {invite.contactName ? `${invite.contactName} · ` : ''}
@@ -276,7 +278,7 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
           </div>
         </Card>
       )}
-      <QueryPager base="/invites" params={{ status: status || undefined, clicked: clicked || undefined, replied: replied || undefined, q: q || undefined }} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <QueryPager base="/invites" params={{ status: status || undefined, clicked: clicked || undefined, replied: replied || undefined, q: q || undefined }} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 25} hash={LIST} />
     </>
   );
 }

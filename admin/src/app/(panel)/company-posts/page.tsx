@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Card, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
+import { Card, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { dueLabel, POST_STATUS_LABEL, type AdminCompanyPost } from '@/lib/company-posts';
@@ -32,17 +32,20 @@ export default async function CompanyPostsPage({ searchParams }: PageProps<'/com
       ) : (
         <Card flush>
           <ul className="divide-y divide-line">
-            {data.items.map((post) => {
+            {data.items.map((post, index) => {
               const due = post.status === 'pending' ? dueLabel(post.liveBy) : null;
               return (
                 <li key={post.id} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <Link href={`/company-posts/${post.id}`} className="font-medium text-ink hover:text-accent hover:underline">
-                      {post.title}
-                    </Link>
-                    <p className="mt-0.5 text-xs text-ink-faint">
-                      {post.company?.name ?? 'Removed company'} · {post.words} words · Sent {post.submittedAt ? formatDateTime(post.submittedAt) : 'not yet'}
-                    </p>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <SerialNo n={serial(data.page, data.limit || 20, index)} />
+                    <div className="min-w-0">
+                      <Link href={`/company-posts/${post.id}`} className="font-medium text-ink hover:text-accent hover:underline">
+                        {post.title}
+                      </Link>
+                      <p className="mt-0.5 text-xs text-ink-faint">
+                        {post.company?.name ?? 'Removed company'} · {post.words} words · Sent {post.submittedAt ? formatDateTime(post.submittedAt) : 'not yet'}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     {due && <span className={`text-xs font-semibold ${due.late ? 'text-danger' : 'text-ink-soft'}`}>{due.text}</span>}
@@ -59,7 +62,7 @@ export default async function CompanyPostsPage({ searchParams }: PageProps<'/com
           </ul>
         </Card>
       )}
-      <Pager base="/company-posts" status={status} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <Pager base="/company-posts" status={status} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ActionForm, Submit } from '@/components/form';
-import { Card, Detail, Empty, PageHeader, Pager, readQuery, StatusTabs } from '@/components/ui';
+import { Card, Detail, Empty, PageHeader, Pager, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime } from '@/lib/format';
@@ -37,10 +37,11 @@ export default async function ContactMessagesPage({ searchParams }: PageProps<'/
         <Empty>{status === 'new' ? 'Nothing waiting for an answer.' : 'No answered messages yet.'}</Empty>
       ) : (
         <div className="space-y-4">
-          {data.items.map((item) => (
+          {data.items.map((item, index) => (
             <Card key={item._id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
+                  <SerialNo n={serial(data.page, data.limit || 20, index)} />
                   <h2 className="font-display text-xl font-semibold">{item.name}</h2>
                   <p className="text-sm text-ink-soft">{TOPICS[item.topic] ?? item.topic}</p>
                 </div>
@@ -67,7 +68,7 @@ export default async function ContactMessagesPage({ searchParams }: PageProps<'/
           ))}
         </div>
       )}
-      <Pager base="/messages" status={status} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <Pager base="/messages" status={status} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
     </>
   );
 }

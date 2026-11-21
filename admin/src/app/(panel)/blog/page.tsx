@@ -1,7 +1,7 @@
 import { PenLine } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Card, Chips, Empty, PageHeader, param, Pill, QueryPager, readPage, SearchBox } from '@/components/ui';
+import { Card, Chips, Empty, PageHeader, param, Pill, QueryPager, readPage, SearchBox, serial, SerialNo } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, WEBSITE_URL } from '@/lib/format';
@@ -53,17 +53,20 @@ export default async function BlogPage({ searchParams }: PageProps<'/blog'>) {
       ) : (
         <Card flush>
           <ul className="divide-y divide-line">
-            {data.items.map((post) => (
+            {data.items.map((post, index) => (
               <li key={post._id} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <Link href={`/blog/${post._id}`} className="font-medium text-ink hover:text-accent hover:underline">
-                    {post.title}
-                  </Link>
-                  <p className="mt-0.5 text-xs text-ink-faint">
-                    {KIND_LABEL[post.kind]}
-                    {post.company ? ` · ${post.company.name}` : ''}
-                    {post.interviewee.name ? ` · with ${post.interviewee.name}` : ''} · {post.authorName} · Updated {formatDateTime(post.updatedAt)}
-                  </p>
+                <div className="flex min-w-0 items-start gap-3">
+                  <SerialNo n={serial(data.page, data.limit || 20, index)} />
+                  <div className="min-w-0">
+                    <Link href={`/blog/${post._id}`} className="font-medium text-ink hover:text-accent hover:underline">
+                      {post.title}
+                    </Link>
+                    <p className="mt-0.5 text-xs text-ink-faint">
+                      {KIND_LABEL[post.kind]}
+                      {post.company ? ` · ${post.company.name}` : ''}
+                      {post.interviewee.name ? ` · with ${post.interviewee.name}` : ''} · {post.authorName} · Updated {formatDateTime(post.updatedAt)}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   {post.status === 'published' && (
@@ -78,7 +81,7 @@ export default async function BlogPage({ searchParams }: PageProps<'/blog'>) {
           </ul>
         </Card>
       )}
-      <QueryPager base="/blog" params={{ q, kind, status }} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <QueryPager base="/blog" params={{ q, kind, status }} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
     </>
   );
 }

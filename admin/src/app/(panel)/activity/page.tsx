@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { inputClass } from '@/components/form';
-import { Card, Empty, PageHeader, readPage } from '@/components/ui';
+import { Card, Empty, PageHeader, QueryPager, readPage } from '@/components/ui';
 import { describe, targetHref } from '@/lib/activity';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
@@ -16,7 +16,6 @@ export default async function ActivityPage({ searchParams }: PageProps<'/activit
   const actor = typeof params.actor === 'string' ? params.actor.trim().toLowerCase().slice(0, 200) : '';
   const page = readPage(params);
   const data = await adminGet<Page<AuditEntry>>('/activity', { actor, page, limit: 50 });
-  const href = (target: number) => `/activity?${new URLSearchParams({ ...(actor ? { actor } : {}), page: String(target) })}`;
 
   return (
     <>
@@ -69,23 +68,7 @@ export default async function ActivityPage({ searchParams }: PageProps<'/activit
           </ol>
         </Card>
       )}
-      <div className="mt-5 flex items-center justify-between text-sm">
-        <span className="text-ink-faint">
-          Page {data.page} of {Math.max(1, data.totalPages)}
-        </span>
-        <div className="flex gap-2">
-          {data.page > 1 && (
-            <Link href={href(data.page - 1)} className="rounded-full px-3.5 py-1.5 font-medium ring-1 ring-line hover:ring-line-strong">
-              Newer
-            </Link>
-          )}
-          {data.page < data.totalPages && (
-            <Link href={href(data.page + 1)} className="rounded-full px-3.5 py-1.5 font-medium ring-1 ring-line hover:ring-line-strong">
-              Older
-            </Link>
-          )}
-        </div>
-      </div>
+      <QueryPager base="/activity" params={{ actor: actor || undefined }} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 50} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { BadgeCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Card, Chips, Empty, PageHeader, param, Pill, QueryPager, readPage, SearchBox } from '@/components/ui';
+import { Card, Chips, Empty, PageHeader, param, Pill, QueryPager, readPage, SearchBox, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, STATUS_LABEL } from '@/lib/format';
@@ -49,6 +49,7 @@ export default async function DirectoryPage({ searchParams }: PageProps<'/direct
             <table className="table-cards w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
+                  <SnoHead />
                   <th className="px-5 py-3 font-medium">Company</th>
                   <th className="px-5 py-3 font-medium">Head office</th>
                   <th className="px-5 py-3 font-medium">Team</th>
@@ -58,8 +59,9 @@ export default async function DirectoryPage({ searchParams }: PageProps<'/direct
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.items.map((company) => (
+                {data.items.map((company, index) => (
                   <tr key={company._id} className="hover:bg-paper/60">
+                    <SnoCell n={serial(data.page, data.limit || 25, index)} />
                     <td data-label="Company" className="px-5 py-3">
                       <Link href={`/directory/${company._id}`} className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-accent hover:underline">
                         {company.name}
@@ -83,7 +85,7 @@ export default async function DirectoryPage({ searchParams }: PageProps<'/direct
           </div>
         </Card>
       )}
-      <QueryPager base="/directory" params={{ q, status, verified }} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <QueryPager base="/directory" params={{ q, status, verified }} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 25} />
     </>
   );
 }
