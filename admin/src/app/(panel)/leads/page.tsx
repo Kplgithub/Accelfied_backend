@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
+import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { budgetLabel, formatDateTime, slugLabel } from '@/lib/format';
@@ -27,9 +27,10 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
         <Empty>No briefs here.</Empty>
       ) : (
         <div className="space-y-4">
-          {data.items.map((lead) => (
+          {data.items.map((lead, index) => (
             <Card key={lead._id}>
               <div className="flex flex-wrap items-center gap-2">
+                <SerialNo n={serial(data.page, data.limit || 20, index)} />
                 <h2 className="font-display text-xl font-semibold">{slugLabel(lead.serviceSlug)}</h2>
                 <Pill tone={lead.status}>{TABS.find((tab) => tab.value === lead.status)?.label}</Pill>
                 <span className="text-sm text-ink-soft">{lead.company ? `to ${lead.company.name}` : 'open brief, no company chosen'}</span>
@@ -53,7 +54,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
           ))}
         </div>
       )}
-      <Pager base="/leads" status={status} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <Pager base="/leads" status={status} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
     </>
   );
 }

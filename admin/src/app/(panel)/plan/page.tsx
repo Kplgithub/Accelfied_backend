@@ -1,7 +1,7 @@
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Card, Detail, PageHeader } from '@/components/ui';
+import { Card, Detail, PageHeader, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatCents, formatDateTime, profileUrl } from '@/lib/format';
@@ -88,6 +88,7 @@ export default async function PlanPage() {
               <table className="table-cards w-full min-w-[640px] text-left text-sm">
                 <thead className="bg-paper text-xs text-ink-faint">
                   <tr>
+                    <SnoHead />
                     <th className="px-6 py-3 font-medium">Page</th>
                     <th className="px-6 py-3 font-medium">Company</th>
                     <th className="px-6 py-3 font-medium">Paid until</th>
@@ -95,8 +96,9 @@ export default async function PlanPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {sponsorships.items.map((row) => (
+                  {sponsorships.items.map((row, index) => (
                     <tr key={`${row.pageKey}:${row.company?.slug ?? row.since}`}>
+                      <SnoCell n={index + 1} />
                       <td data-label="Page" className="px-6 py-3 text-ink">{row.pageLabel}</td>
                       <td data-label="Company" className="px-6 py-3">
                         {row.company ? (

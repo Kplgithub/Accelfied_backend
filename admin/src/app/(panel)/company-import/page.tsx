@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CompanyImportForm } from '@/components/company-import-form';
-import { Card, PageHeader, QueryPager, readPage } from '@/components/ui';
+import { Card, PageHeader, QueryPager, readPage, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, WEBSITE_URL } from '@/lib/format';
@@ -41,6 +41,7 @@ export default async function CompanyImportPage({ searchParams }: PageProps<'/co
             <table className="table-cards w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
+                  <SnoHead />
                   <th className="px-5 py-3 font-medium">When</th>
                   <th className="px-5 py-3 font-medium">By</th>
                   <th className="px-5 py-3 font-medium">Added</th>
@@ -49,8 +50,9 @@ export default async function CompanyImportPage({ searchParams }: PageProps<'/co
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {runs.items.map((run) => (
+                {runs.items.map((run, index) => (
                   <tr key={run.id} className="hover:bg-paper/60">
+                    <SnoCell n={serial(runs.page, runs.limit || 20, index)} />
                     <td data-label="When" className="px-5 py-3">
                       <Link href={`/company-import/${run.id}`} className="font-medium text-ink hover:text-accent hover:underline">
                         {formatDateTime(run.createdAt)}
@@ -69,7 +71,7 @@ export default async function CompanyImportPage({ searchParams }: PageProps<'/co
           </div>
         </Card>
       )}
-      <QueryPager base="/company-import" params={{}} page={runs.page} totalPages={runs.totalPages} total={runs.total} />
+      <QueryPager base="/company-import" params={{}} page={runs.page} totalPages={runs.totalPages} total={runs.total} perPage={runs.limit || 20} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { CopyButton, PersonalLinkDelete, PersonalLinkForm, WhatsAppButton } from '@/components/personal-link-forms';
 import { StatTile } from '@/components/stat-tile';
-import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox } from '@/components/ui';
+import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, WEBSITE_URL } from '@/lib/format';
@@ -89,6 +89,7 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
             <table className="table-cards w-full min-w-[960px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
+                  <SnoHead />
                   <th className="px-5 py-3 font-medium">Company</th>
                   <th className="px-5 py-3 font-medium">Link</th>
                   <th className="px-5 py-3 font-medium">Opened</th>
@@ -97,10 +98,11 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.items.map((link) => {
+                {data.items.map((link, index) => {
                   const url = `${WEBSITE_URL}/join?ref=${encodeURIComponent(link.ref)}`;
                   return (
                     <tr key={link.id} className="align-top hover:bg-paper/60">
+                      <SnoCell n={serial(data.page, data.limit || 25, index)} />
                       <td data-label="Company" className="px-5 py-3">
                         <p className="font-medium text-ink">{link.companyName}</p>
                         {link.note && <p className="text-xs text-ink-faint">{link.note}</p>}
@@ -148,7 +150,7 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
           </div>
         </Card>
       )}
-      <QueryPager base="/personal-links" params={{ clicked: clicked || undefined, q: q || undefined }} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <QueryPager base="/personal-links" params={{ clicked: clicked || undefined, q: q || undefined }} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 25} />
     </>
   );
 }

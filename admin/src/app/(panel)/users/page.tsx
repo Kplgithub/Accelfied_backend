@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Card, Chips, Empty, PageHeader, param, Pill, QueryPager, readPage, SearchBox } from '@/components/ui';
+import { Card, Chips, Empty, PageHeader, param, Pill, QueryPager, readPage, SearchBox, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, SIGN_IN } from '@/lib/format';
@@ -42,6 +42,7 @@ export default async function UsersPage({ searchParams }: PageProps<'/users'>) {
             <table className="table-cards w-full min-w-[720px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
+                  <SnoHead />
                   <th className="px-5 py-3 font-medium">Name</th>
                   <th className="px-5 py-3 font-medium">Type</th>
                   <th className="px-5 py-3 font-medium">Signs in with</th>
@@ -51,8 +52,9 @@ export default async function UsersPage({ searchParams }: PageProps<'/users'>) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.items.map((user) => (
+                {data.items.map((user, index) => (
                   <tr key={user._id} className="hover:bg-paper/60">
+                    <SnoCell n={serial(data.page, data.limit || 25, index)} />
                     <td data-label="Name" className="px-5 py-3">
                       <Link href={`/users/${user._id}`} className="font-medium text-ink hover:text-accent hover:underline">
                         {user.firstName} {user.lastName}
@@ -76,7 +78,7 @@ export default async function UsersPage({ searchParams }: PageProps<'/users'>) {
           </div>
         </Card>
       )}
-      <QueryPager base="/users" params={{ q, type, status }} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <QueryPager base="/users" params={{ q, type, status }} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 25} />
     </>
   );
 }

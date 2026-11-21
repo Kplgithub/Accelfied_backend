@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Card, Empty, PageHeader, Pager, readPage } from '@/components/ui';
+import { Card, Empty, PageHeader, Pager, readPage, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, formatCents } from '@/lib/format';
@@ -22,6 +22,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
             <table className="table-cards w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-line bg-paper text-ink-faint">
                 <tr>
+                  <SnoHead />
                   {['Invoice', 'Company', 'Paid on', 'Before GST', 'GST', 'Total', 'Razorpay ref.'].map((label, index) => (
                     <th key={label} scope="col" className={`px-4 py-3 font-medium ${index >= 3 && index <= 5 ? 'text-right' : ''}`}>
                       {label}
@@ -30,8 +31,9 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.items.map((payment) => (
+                {data.items.map((payment, index) => (
                   <tr key={payment._id} className="hover:bg-paper/60">
+                    <SnoCell n={serial(data.page, data.limit || 25, index)} />
                     <td data-label="Invoice" className="px-4 py-3 font-medium">{payment.number}</td>
                     <td data-label="Company" className="px-4 py-3">
                       {payment.company?.name ?? payment.billedTo.name}
@@ -52,7 +54,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
           </div>
         </Card>
       )}
-      <Pager base="/payments" page={data.page} totalPages={data.totalPages} total={data.total} />
+      <Pager base="/payments" page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 25} />
     </>
   );
 }

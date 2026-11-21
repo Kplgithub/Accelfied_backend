@@ -1,7 +1,7 @@
 import { ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
-import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, StatusTabs } from '@/components/ui';
+import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
@@ -39,11 +39,12 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/compan
         <Empty>No listings here.</Empty>
       ) : (
         <div className="space-y-4">
-          {data.items.map((company) => (
+          {data.items.map((company, index) => (
             <Card key={company._id}>
               <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
+                    <SerialNo n={serial(data.page, data.limit || 20, index)} />
                     <h2 className="font-display text-xl font-semibold">{company.name}</h2>
                     <Pill tone={company.status}>{TABS.find((tab) => tab.value === company.status)?.label}</Pill>
                     {company.verified && <Pill tone="approved">Verified</Pill>}
@@ -92,7 +93,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/compan
           ))}
         </div>
       )}
-      <Pager base="/companies" status={status} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <Pager base="/companies" status={status} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
     </>
   );
 }

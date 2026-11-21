@@ -18,7 +18,7 @@ import {
   type ReadTotals,
 } from '@/components/blog-reads';
 import { TrendChart } from '@/components/trend-chart';
-import { Card, Empty, PageHeader, Pill, QueryPager, readPage } from '@/components/ui';
+import { Card, Empty, PageHeader, Pill, QueryPager, readPage, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatCount } from '@/lib/format';
@@ -112,6 +112,7 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
             <table className="table-cards w-full min-w-[760px] text-sm">
               <thead className="border-b border-line bg-paper text-left text-ink-soft">
                 <tr>
+                  <SnoHead />
                   <th scope="col" className="px-5 py-3 font-medium">
                     Post
                   </th>
@@ -132,8 +133,9 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.posts.items.map((row) => (
+                {data.posts.items.map((row, index) => (
                   <tr key={row.post._id} className="hover:bg-paper/60">
+                    <SnoCell n={serial(data.posts.page, data.posts.limit || 25, index)} />
                     <td data-label="Post" className="max-w-[22rem] px-5 py-3.5">
                       <Link href={`/blog-reads/${row.post._id}?days=${days}`} className="line-clamp-2 font-medium text-ink hover:text-accent hover:underline">
                         {row.post.title}
@@ -157,7 +159,7 @@ export default async function BlogReadsPage({ searchParams }: PageProps<'/blog-r
           </div>
         </Card>
       )}
-      <QueryPager base="/blog-reads" params={{ days: String(days), sort }} page={data.posts.page} totalPages={data.posts.totalPages} total={data.posts.total} />
+      <QueryPager base="/blog-reads" params={{ days: String(days), sort }} page={data.posts.page} totalPages={data.posts.totalPages} total={data.posts.total} perPage={data.posts.limit || 25} />
     </>
   );
 }
