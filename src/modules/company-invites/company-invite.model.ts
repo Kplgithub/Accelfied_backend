@@ -50,6 +50,14 @@ const companyInviteSchema = new Schema(
     preparedSlug: { type: String, default: '' },
     /** When the company set its password (or signed in with Google or LinkedIn) and took over the profile. */
     activatedAt: { type: Date },
+    /** Emails the company sent back (latest 10), from Brevo inbound parsing. */
+    replies: {
+      type: [{ _id: false, from: String, name: String, subject: String, text: String, receivedAt: Date }],
+      default: undefined,
+    },
+    replyCount: { type: Number, default: 0 },
+    firstRepliedAt: { type: Date },
+    lastRepliedAt: { type: Date },
   },
   { timestamps: true },
 );
@@ -57,6 +65,7 @@ companyInviteSchema.index({ nextSendAt: 1 }, { partialFilterExpression: { nextSe
 companyInviteSchema.index({ status: 1, createdAt: -1 });
 companyInviteSchema.index({ createdAt: -1 });
 companyInviteSchema.index({ userId: 1 }, { partialFilterExpression: { userId: { $exists: true } } });
+companyInviteSchema.index({ firstRepliedAt: -1 }, { partialFilterExpression: { firstRepliedAt: { $type: 'date' } } });
 companyInviteSchema.index({ firstClickedAt: -1 }, { partialFilterExpression: { firstClickedAt: { $type: 'date' } } });
 
 export interface CompanyInvite {
@@ -86,6 +95,10 @@ export interface CompanyInvite {
   preparedCompanyId?: Types.ObjectId | null;
   preparedSlug?: string;
   activatedAt?: Date | null;
+  replies?: Array<{ from: string; name: string; subject: string; text: string; receivedAt: Date }>;
+  replyCount?: number;
+  firstRepliedAt?: Date | null;
+  lastRepliedAt?: Date | null;
   createdAt: Date;
 }
 export const CompanyInviteModel = model('CompanyInvite', companyInviteSchema);

@@ -181,3 +181,28 @@ function parseCsv(input: string): string[][] {
   }
   return rows;
 }
+
+export interface RepliesState {
+  error?: string;
+  connected?: boolean;
+  domain?: string;
+}
+
+/** Turns on company replies: the API checks the domain's MX records and creates the Brevo webhook. The key is not saved. */
+export async function connectReplies(_prev: RepliesState, form: FormData): Promise<RepliesState> {
+  const domain = text(form, 'domain', 200) || 'reply.accelfied.com';
+  const brevoApiKey = text(form, 'brevoApiKey', 300);
+  if (!brevoApiKey) return { error: 'Paste a Brevo API key.' };
+  const admin = await getAdmin();
+  if (!admin) redirect('/login');
+  if (!can(admin, 'companies')) return { error: 'You do not have access to this section.' };
+  try {
+    const result = await adminSend<{ connected: boolean; domain: string }>('POST', '/invite-replies/connect', { domain, brevoApiKey }, admin.email);
+    refresh();
+    return { connected: result.connected, domain: result.domain };
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) return { error: error.message };
+    console.error('Connect replies failed', error);
+    return { error: 'The server did not answer. Please try again.' };
+  }
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { followUpInvite, inviteMany, inviteOne, type InviteState } from '@/app/invite-actions';
+import { connectReplies, followUpInvite, inviteMany, inviteOne, type InviteState, type RepliesState } from '@/app/invite-actions';
 import { Field, inputClass, Submit } from './form';
 
 function Result({ state }: { state: InviteState }) {
@@ -101,6 +101,36 @@ export function InviteRowActions({ id, canFollowUp }: { id: string; canFollowUp:
         Stop
       </Submit>
       {state.error && <span className="text-xs text-danger">{state.error}</span>}
+    </form>
+  );
+}
+
+/** Connects Brevo inbound parsing so company replies show up in this list. */
+export function ConnectRepliesForm() {
+  const [state, action] = useActionState<RepliesState, FormData>(connectReplies, {});
+  if (state.connected) {
+    return (
+      <p role="status" className="text-sm font-medium text-success">
+        Connected. Replies to new invite emails now come back here (through {state.domain}).
+      </p>
+    );
+  }
+  return (
+    <form action={action} className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Reply domain" hint="Needs two MX records: inbound1.sendinblue.com (10) and inbound2.sendinblue.com (20).">
+          <input name="domain" defaultValue="reply.accelfied.com" maxLength={200} className={inputClass} />
+        </Field>
+        <Field label="Brevo API key" hint="Brevo > SMTP & API > API keys. Used once to set this up, not saved.">
+          <input name="brevoApiKey" type="password" required autoComplete="off" maxLength={300} className={inputClass} />
+        </Field>
+      </div>
+      <Submit pendingText="Connecting…">Connect replies</Submit>
+      {state.error && (
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger-tint px-3 py-2 text-sm font-medium text-danger">
+          {state.error}
+        </p>
+      )}
     </form>
   );
 }

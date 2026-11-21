@@ -48,6 +48,8 @@ import { adminCompanyInviteRoutes, companyInviteRoutes } from './modules/company
 import { personalLinkRoutes } from './modules/personal-links/personal-link.routes.js';
 import { CompanyInviteService } from './modules/company-invites/company-invite.service.js';
 import { InviteProfileService } from './modules/company-invites/invite-profile.js';
+import { InviteReplyService } from './modules/company-invites/invite-replies.js';
+import { adminInviteReplyRoutes, inviteReplyWebhookRoutes } from './modules/company-invites/invite-replies.routes.js';
 import { CompanyImportService } from './modules/company-import/company-import.service.js';
 import { companyRoutes } from './modules/companies/company.routes.js';
 import { CompanyService } from './modules/companies/company.service.js';
@@ -121,6 +123,7 @@ export interface Services {
   briefs: ProjectBriefService;
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
+  inviteReplies: InviteReplyService;
   companySearch: CompanySearchService;
   homeShowcase: HomeShowcaseService;
   vendorTools: VendorToolsService;
@@ -149,6 +152,11 @@ export interface ServiceOptions {
   autofillFetch?: PageFetcher;
   /** Optional Claude step that tidies the autofill draft. */
   autofillRefiner?: Refiner | null;
+  /** Key Brevo sends with invite replies (derived from the admin key). Empty turns the webhook off. */
+  inboundKey?: string;
+  /** Lets tests stand in for the Brevo API and DNS. */
+  brevoFetch?: typeof fetch;
+  resolveMx?: (domain: string) => Promise<Array<{ exchange: string }>>;
 }
 
 export function createServices(cache: Cache, options: ServiceOptions = {}): Services {
@@ -198,11 +206,20 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     options.autofillRefiner ?? null,
     options.log,
   );
+  const inviteReplies = new InviteReplyService(
+    mailer,
+    options.inboundKey ?? '',
+    options.websiteUrl ?? 'http://localhost:3000',
+    options.supportEmail,
+    options.brevoFetch,
+    options.resolveMx,
+  );
   const companyInvites = new CompanyInviteService(
     mailer,
     options.websiteUrl ?? 'http://localhost:3000',
     options.log,
     new InviteProfileService(autofill, categories, cache, website),
+    inviteReplies,
   );
   // When the invited company opens its prepared account, its invite emails stop.
   auth.onAccountOpened = (userId) => companyInvites.activateUser(userId);
@@ -213,7 +230,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, invites, seoStates, awards, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites, emailCodes, autofill, companySearch, vendorTools, homeShowcase,
+    companyDetails, briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, vendorTools, homeShowcase,
   };
 }
 
@@ -342,6 +359,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(trackRoutes, { stats: services.companyStats });
       await v1.register(companyAnalyticsRoutes, { stats: services.companyStats, companies: services.companies, auth: services.auth });
       await v1.register(companyInviteRoutes, { invites: services.companyInvites });
+      await v1.register(inviteReplyWebhookRoutes, { replies: services.inviteReplies });
       await v1.register(personalLinkRoutes);
       await v1.register(reviewInviteRoutes, { invites: services.invites, companies: services.companies, auth: services.auth });
       await v1.register(contactRoutes, { notify: services.notify, ipSalt: env.IP_HASH_SALT });
@@ -373,6 +391,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         categories: services.categories,
         companyImports: services.companyImports,
         companyInvites: services.companyInvites,
+        inviteReplies: services.inviteReplies,
         homeShowcase: services.homeShowcase,
       });
     },

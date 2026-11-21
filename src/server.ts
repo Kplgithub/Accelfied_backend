@@ -1,4 +1,5 @@
 import { buildApp, createServices } from './app.js';
+import { InviteReplyService } from './modules/company-invites/invite-replies.js';
 import { loadEnv } from './config/env.js';
 import { connectMongo, disconnectMongo } from './db/mongo.js';
 import { Cache } from './lib/cache.js';
@@ -31,6 +32,7 @@ const services = createServices(cache, {
     log: (message, error) => logError(message, error),
     websiteUrl: env.WEBSITE_URL,
     supportEmail: env.SUPPORT_EMAIL,
+    inboundKey: InviteReplyService.keyFrom(env.ADMIN_API_KEY),
     storage,
     autofillFetch: createSafeFetcher(env.AUTOFILL_ALLOW_PRIVATE && env.NODE_ENV !== 'production'),
     autofillRefiner: createClaudeRefiner(env.ANTHROPIC_API_KEY, env.AUTOFILL_MODEL, (message, error) => logError(message, error)),
