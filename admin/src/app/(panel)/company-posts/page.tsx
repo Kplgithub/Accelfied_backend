@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Card, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
+import { Card, CompanyLink, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { dueLabel, POST_STATUS_LABEL, type AdminCompanyPost } from '@/lib/company-posts';
@@ -43,7 +43,7 @@ export default async function CompanyPostsPage({ searchParams }: PageProps<'/com
                         {post.title}
                       </Link>
                       <p className="mt-0.5 text-xs text-ink-faint">
-                        {post.company?.name ?? 'Removed company'} · {post.words} words · Sent {post.submittedAt ? formatDateTime(post.submittedAt) : 'not yet'}
+                        <CompanyLink company={post.company} className="font-medium" /> · {post.words} words · Sent {post.submittedAt ? formatDateTime(post.submittedAt) : 'not yet'}
                       </p>
                     </div>
                   </div>

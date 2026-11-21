@@ -246,3 +246,13 @@ export function SearchBox({ action, defaultValue, placeholder, hidden = {} }: { 
     </form>
   );
 }
+
+/** A company's name that opens its admin page. Falls back to plain text for removed companies. */
+export function CompanyLink({ company, fallback = 'Removed company', className = '' }: { company: { slug: string; name: string } | null | undefined; fallback?: string; className?: string }) {
+  if (!company?.slug) return <span className={className}>{company?.name ?? fallback}</span>;
+  return (
+    <Link href={`/directory/by-slug/${encodeURIComponent(company.slug)}`} className={`${className} decoration-accent/40 underline-offset-4 hover:text-accent hover:underline`}>
+      {company.name}
+    </Link>
+  );
+}

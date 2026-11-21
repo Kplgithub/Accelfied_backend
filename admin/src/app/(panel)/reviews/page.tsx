@@ -1,7 +1,7 @@
 import { Star } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
-import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
+import { Card, CompanyLink, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { budgetLabel, formatDateTime, slugLabel } from '@/lib/format';
@@ -46,7 +46,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<'/reviews'
                     <Pill tone={review.status}>{TABS.find((tab) => tab.value === review.status)?.label}</Pill>
                   </div>
                   <p className="mt-1 text-ink-soft">
-                    For <span className="font-medium text-ink">{review.company?.name ?? 'a removed company'}</span> · {slugLabel(review.project.serviceSlug)} ·{' '}
+                    For <CompanyLink company={review.company} fallback="a removed company" className="font-medium text-ink" /> · {slugLabel(review.project.serviceSlug)} ·{' '}
                     {budgetLabel(review.project.budget)}
                   </p>
                   <p className="mt-3 inline-flex items-center gap-1.5 font-semibold">

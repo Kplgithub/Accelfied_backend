@@ -55,7 +55,9 @@ export default async function TeamPage() {
                       <Pill tone={member.status === 'active' ? 'active' : 'suspended'}>{member.status === 'active' ? 'Active' : 'Disabled'}</Pill>
                       <Pill tone="plain">{ROLES[member.role]?.label ?? member.role}</Pill>
                     </div>
-                    <p className="text-sm text-ink-soft">{member.email}</p>
+                    <a href={`mailto:${member.email}`} className="block text-sm text-ink-soft hover:text-accent hover:underline">
+                      {member.email}
+                    </a>
                     <p className="mt-1 text-xs text-ink-faint">
                       Added {formatDateTime(member.createdAt)}
                       {member.addedBy ? ` by ${member.addedBy}` : ''} · {member.lastActiveAt ? `Last seen ${formatDateTime(member.lastActiveAt)}` : 'Not signed in yet'}
