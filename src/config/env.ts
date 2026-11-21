@@ -79,6 +79,20 @@ const envSchema = z.object({
   /** Optional. The website's /api/revalidate endpoint and its shared secret. */
   WEBSITE_REVALIDATE_URL: z.string().url().optional(),
   WEBSITE_REVALIDATE_SECRET: z.string().min(16).optional(),
+  /**
+   * IndexNow: new and changed public pages are sent to Bing, Yandex and the other IndexNow
+   * search engines. Runs in production only. The website serves the key at <INDEXNOW_SITE_URL>/<key>.txt.
+   */
+  INDEXNOW_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  INDEXNOW_KEY: z
+    .string()
+    .regex(/^[a-zA-Z0-9-]{8,128}$/, 'INDEXNOW_KEY: 8 to 128 letters, digits or dashes')
+    .default('90605e152dbd403aca454ffbce0d7244'),
+  /** The canonical site address sent to IndexNow (always the www address). */
+  INDEXNOW_SITE_URL: z.string().url().default('https://www.accelfied.com'),
 });
 
 export type Env = z.infer<typeof envSchema>;
