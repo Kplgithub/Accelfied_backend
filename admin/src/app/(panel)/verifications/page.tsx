@@ -63,7 +63,7 @@ export default async function VerificationsPage({ searchParams }: PageProps<'/ve
                       </a>
                     </p>
                   )}
-                  <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
                     <Detail label="Registered business name">{check.legalName}</Detail>
                     <Detail label="GSTIN">
                       {check.gstin ? (

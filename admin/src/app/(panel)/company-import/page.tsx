@@ -38,7 +38,7 @@ export default async function CompanyImportPage({ searchParams }: PageProps<'/co
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="table-cards w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-3 font-medium">When</th>
@@ -51,17 +51,17 @@ export default async function CompanyImportPage({ searchParams }: PageProps<'/co
               <tbody className="divide-y divide-line">
                 {runs.items.map((run) => (
                   <tr key={run.id} className="hover:bg-paper/60">
-                    <td className="px-5 py-3">
+                    <td data-label="When" className="px-5 py-3">
                       <Link href={`/company-import/${run.id}`} className="font-medium text-ink hover:text-accent hover:underline">
                         {formatDateTime(run.createdAt)}
                       </Link>
                     </td>
-                    <td className="px-5 py-3 text-ink-soft">{run.actor || 'Unknown'}</td>
-                    <td className="px-5 py-3 text-ink-soft tabular-nums">
+                    <td data-label="By" className="px-5 py-3 text-ink-soft">{run.actor || 'Unknown'}</td>
+                    <td data-label="Added" className="px-5 py-3 text-ink-soft tabular-nums">
                       {run.created} of {run.total}
                     </td>
-                    <td className="px-5 py-3 text-ink-soft tabular-nums">{run.skipped}</td>
-                    <td className="px-5 py-3 text-ink-soft">{run.publish ? 'Right away' : 'After review'}</td>
+                    <td data-label="Skipped" className="px-5 py-3 text-ink-soft tabular-nums">{run.skipped}</td>
+                    <td data-label="Went live" className="px-5 py-3 text-ink-soft">{run.publish ? 'Right away' : 'After review'}</td>
                   </tr>
                 ))}
               </tbody>

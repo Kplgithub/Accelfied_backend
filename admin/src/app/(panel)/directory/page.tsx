@@ -46,7 +46,7 @@ export default async function DirectoryPage({ searchParams }: PageProps<'/direct
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="table-cards w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-3 font-medium">Company</th>
@@ -60,20 +60,20 @@ export default async function DirectoryPage({ searchParams }: PageProps<'/direct
               <tbody className="divide-y divide-line">
                 {data.items.map((company) => (
                   <tr key={company._id} className="hover:bg-paper/60">
-                    <td className="px-5 py-3">
+                    <td data-label="Company" className="px-5 py-3">
                       <Link href={`/directory/${company._id}`} className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-accent hover:underline">
                         {company.name}
                         {company.verified && <BadgeCheck className="size-4 text-accent" aria-label="Verified" />}
                       </Link>
                       <p className="text-xs text-ink-faint">{company.website.replace(/^https?:\/\//, '')}</p>
                     </td>
-                    <td className="px-5 py-3 text-ink-soft">
+                    <td data-label="Head office" className="px-5 py-3 text-ink-soft">
                       {company.headquarters.city}, {company.headquarters.country}
                     </td>
-                    <td className="px-5 py-3 text-ink-soft">{company.teamSize}</td>
-                    <td className="px-5 py-3 text-ink-soft tabular-nums">{company.rating.count ? `${company.rating.average.toFixed(1)} (${company.rating.count})` : 'None'}</td>
-                    <td className="px-5 py-3 text-ink-soft tabular-nums">{formatDateTime(company.createdAt)}</td>
-                    <td className="px-5 py-3">
+                    <td data-label="Team" className="px-5 py-3 text-ink-soft">{company.teamSize}</td>
+                    <td data-label="Rating" className="px-5 py-3 text-ink-soft tabular-nums">{company.rating.count ? `${company.rating.average.toFixed(1)} (${company.rating.count})` : 'None'}</td>
+                    <td data-label="Listed" className="px-5 py-3 text-ink-soft tabular-nums">{formatDateTime(company.createdAt)}</td>
+                    <td data-label="Status" className="px-5 py-3">
                       <Pill tone={company.status}>{STATUS_LABEL[company.status]}</Pill>
                     </td>
                   </tr>

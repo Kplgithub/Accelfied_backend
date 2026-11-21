@@ -24,7 +24,7 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
   const needsCompany = kind !== 'article';
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <ActionForm action={savePost} className="contents" savedText={live ? 'Saved. The live post updates within a minute.' : 'Saved'}>
         {post && <input type="hidden" name="id" value={post._id} />}
         <input type="hidden" name="status" value={post?.status ?? 'draft'} />
@@ -32,7 +32,7 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
         <div className="min-w-0 space-y-5">
           <fieldset>
             <legend className="text-sm font-medium text-ink">Type of post</legend>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {KINDS.map((item) => (
                 <label key={item.value} className={`cursor-pointer rounded-xl border px-4 py-3 transition-colors ${kind === item.value ? 'border-accent bg-accent-tint' : 'border-line bg-surface hover:border-line-strong'}`}>
                   <input type="radio" name="kind" value={item.value} checked={kind === item.value} onChange={() => setKind(item.value)} className="sr-only" />
@@ -62,7 +62,7 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
                 </div>
               )}
               {kind === 'interview' && (
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Person interviewed">
                     <input name="intervieweeName" defaultValue={post?.interviewee.name} maxLength={120} className={inputClass} />
                   </Field>

@@ -130,17 +130,20 @@ export function TrendChart({
           <p className="font-semibold text-ink tabular-nums">{format(active.value)}</p>
         </div>
       )}
-      <table className="sr-only">
-        <caption>{label}</caption>
-        <tbody>
-          {points.map((point) => (
-            <tr key={point.bucket}>
-              <th scope="row">{bucketLabel(point.bucket)}</th>
-              <td>{format(point.value)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* A table can grow past an sr-only box, so the box wraps it: otherwise its rows stretch the page and leave empty space at the bottom. */}
+      <div className="sr-only">
+        <table>
+          <caption>{label}</caption>
+          <tbody>
+            {points.map((point) => (
+              <tr key={point.bucket}>
+                <th scope="row">{bucketLabel(point.bucket)}</th>
+                <td>{format(point.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

@@ -54,7 +54,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<'/reviews'
                       quality {review.ratings.quality}, schedule {review.ratings.schedule}, cost {review.ratings.cost}, would refer {review.ratings.willingToRefer}
                     </span>
                   </p>
-                  <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
                     <Detail label="Reviewer">
                       {review.reviewer.name}
                       {review.reviewer.anonymous ? ' (shown as anonymous)' : ''}

@@ -30,7 +30,7 @@ export default async function CompanyPostPage({ params }: PageProps<'/company-po
       <Link href={`/company-posts?status=${post.status === 'draft' ? 'pending' : post.status}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline">
         <ArrowLeft className="size-4" aria-hidden="true" /> Company blogs
       </Link>
-      <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-4 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <div className="flex flex-wrap items-center gap-2">
             <Pill tone={post.status}>{POST_STATUS_LABEL[post.status]}</Pill>

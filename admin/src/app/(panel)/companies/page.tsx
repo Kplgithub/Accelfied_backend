@@ -49,7 +49,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/compan
                     {company.verified && <Pill tone="approved">Verified</Pill>}
                   </div>
                   <p className="mt-1 text-ink-soft">{company.tagline}</p>
-                  <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
                     <Detail label="Website">
                       <a href={company.website} target="_blank" rel="noreferrer" className="text-accent hover:underline">
                         {company.website.replace(/^https?:\/\//, '')}

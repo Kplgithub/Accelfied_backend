@@ -1,7 +1,8 @@
 'use client';
 
 import { Menu, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { NavItem } from '@/lib/nav';
 import { Logo } from './logo';
 import { NavLink } from './nav-link';
@@ -9,9 +10,42 @@ import { NavLink } from './nav-link';
 /** Fixed sidebar on large screens; a slide-in menu on phones and tablets. */
 export function Sidebar({ groups, counts, footer }: { groups: Array<{ title: string; items: NavItem[] }>; counts: Record<string, number>; footer: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const path = usePathname();
+  const navRef = useRef<HTMLElement>(null);
+  // Which edges have more links hidden past them, so a soft fade can hint at it.
+  const [more, setMore] = useState({ above: false, below: false });
+
+  const measure = useCallback(() => {
+    const el = navRef.current;
+    if (!el) return;
+    setMore({ above: el.scrollTop > 4, below: el.scrollTop + el.clientHeight < el.scrollHeight - 4 });
+  }, []);
+
+  // Keep the open page's link in view: the menu is longer than most laptop screens.
+  useEffect(() => {
+    const el = navRef.current;
+    const active = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (el && active) {
+      const top = active.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      if (top < el.scrollTop || top + active.offsetHeight > el.scrollTop + el.clientHeight) {
+        el.scrollTop = Math.max(0, top - el.clientHeight / 2 + active.offsetHeight / 2);
+      }
+    }
+    measure();
+  }, [path, open, measure]);
+
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [measure]);
 
   const nav = (
-    <nav aria-label="Admin" className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
+    <nav
+      ref={navRef}
+      onScroll={measure}
+      aria-label="Admin"
+      className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-2 [scrollbar-color:rgb(255_255_255/0.18)_transparent] [scrollbar-width:thin]"
+    >
       {groups.map((group) => (
         <div key={group.title}>
           <p className="px-3 pb-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-paper/35 uppercase">{group.title}</p>
@@ -45,7 +79,17 @@ export function Sidebar({ groups, counts, footer }: { groups: Array<{ title: str
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>
-        {nav}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {nav}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-night to-transparent transition-opacity ${more.above ? 'opacity-100' : 'opacity-0'}`}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-night to-transparent transition-opacity ${more.below ? 'opacity-100' : 'opacity-0'}`}
+          />
+        </div>
         <div className="shrink-0 border-t border-white/10 px-5 py-4">{footer}</div>
       </aside>
     </>

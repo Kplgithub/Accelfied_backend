@@ -85,7 +85,7 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
         </p>
       )}
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {[
           ['Invited', all],
           ['Waiting to send', data.counts.queued],
@@ -101,7 +101,7 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
         ))}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <h2 className="mb-4 font-display text-lg font-semibold text-ink">Invite one company</h2>
           <InviteOneForm />
@@ -147,7 +147,7 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-left text-sm">
+            <table className="table-cards w-full min-w-[1040px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-3 font-medium">Company</th>
@@ -164,7 +164,7 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                   const active = invite.status === 'queued' || invite.status === 'sent';
                   return (
                     <tr key={invite.id} className="align-top hover:bg-paper/60">
-                      <td className="px-5 py-3">
+                      <td data-label="Company" className="px-5 py-3">
                         <p className="font-medium text-ink">{invite.companyName}</p>
                         <p className="text-xs text-ink-faint">
                           {invite.contactName ? `${invite.contactName} · ` : ''}
@@ -176,15 +176,15 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                           </a>
                         )}
                       </td>
-                      <td className="px-5 py-3">
+                      <td data-label="Status" className="px-5 py-3">
                         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[invite.status]}`}>{LABEL[invite.status]}</span>
                         {invite.joinedAt && <p className="mt-1 text-xs text-ink-faint">{formatDateTime(invite.joinedAt)}</p>}
                       </td>
-                      <td className="px-5 py-3 text-ink-soft tabular-nums">
+                      <td data-label="Emails sent" className="px-5 py-3 text-ink-soft tabular-nums">
                         {invite.sendCount} of {invite.maxSends}
                         {invite.lastSentAt && <p className="text-xs text-ink-faint">Last {formatDateTime(invite.lastSentAt)}</p>}
                       </td>
-                      <td className="px-5 py-3 text-xs">
+                      <td data-label="Clicked link" className="px-5 py-3 text-xs">
                         {invite.firstClickedAt ? (
                           <>
                             <span className="inline-flex rounded-full bg-accent-tint px-2.5 py-0.5 font-medium text-accent-strong">
@@ -205,12 +205,12 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                           <span className="text-ink-faint">{invite.sendCount > 0 ? 'Not yet' : '–'}</span>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-xs text-ink-soft">{active && invite.nextSendAt ? formatDateTime(invite.nextSendAt) : 'None'}</td>
-                      <td className="px-5 py-3 text-xs text-ink-soft">
+                      <td data-label="Next email" className="px-5 py-3 text-xs text-ink-soft">{active && invite.nextSendAt ? formatDateTime(invite.nextSendAt) : 'None'}</td>
+                      <td data-label="Invited" className="px-5 py-3 text-xs text-ink-soft">
                         {formatDateTime(invite.createdAt)}
                         {invite.invitedBy && <p className="text-ink-faint">{invite.invitedBy}</p>}
                       </td>
-                      <td className="px-5 py-3">{active && <InviteRowActions id={invite.id} canFollowUp={invite.status === 'sent' && invite.sendCount < 3} />}</td>
+                      <td data-label="" className="px-5 py-3">{active && <InviteRowActions id={invite.id} canFollowUp={invite.status === 'sent' && invite.sendCount < 3} />}</td>
                     </tr>
                   );
                 })}
