@@ -7,6 +7,8 @@ import mongoose from 'mongoose';
 import { LogMailer, MailQueue, SmtpMailer, type Mailer } from './lib/mailer.js';
 import { LocalStorage } from './lib/storage.js';
 import { WebsiteNotifier } from './lib/website.js';
+import { IndexNowClient } from './modules/indexnow/indexnow.client.js';
+import { IndexNowWorker } from './modules/indexnow/indexnow.worker.js';
 import { createClaudeRefiner } from './modules/website-autofill/refine.js';
 import { createSafeFetcher } from './modules/website-autofill/safe-fetch.js';
 
@@ -61,8 +63,17 @@ const app = await buildApp(env, services, { uploadsDir: storage.root });
 logError = (message, error) => app.log.warn({ err: error }, message);
 logMail = (message) => app.log.info({ mail: message }, 'Email (log driver)');
 
+// Sends new and changed public pages to IndexNow in the background (production only).
+const indexNow =
+  env.NODE_ENV === 'production' && env.INDEXNOW_ENABLED
+    ? new IndexNowWorker(new IndexNowClient({ siteUrl: env.INDEXNOW_SITE_URL, key: env.INDEXNOW_KEY }), {
+        log: (message, error, details) => (error ? logError(message, error) : app.log.info(details ?? {}, message)),
+      })
+    : null;
+
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'Shutting down');
+  await indexNow?.stop();
   await app.close();
   await mailer.drain();
   await Promise.all([disconnectMongo(), cache.close()]);
@@ -72,6 +83,7 @@ process.once('SIGTERM', () => void shutdown('SIGTERM'));
 process.once('SIGINT', () => void shutdown('SIGINT'));
 
 await app.listen({ host: env.HOST, port: env.PORT });
+indexNow?.start();
 
 // With live Razorpay keys, payments made earlier with test keys stop counting (badges, sponsored places, revenue).
 services.billing
