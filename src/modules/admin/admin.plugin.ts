@@ -13,6 +13,7 @@ import type { CompanyPostService } from '../company-posts/company-post.service.j
 import type { ClaimService } from '../claims/claim.service.js';
 import { adminCompanyInviteRoutes } from '../company-invites/company-invite.routes.js';
 import type { CompanyInviteService } from '../company-invites/company-invite.service.js';
+import { adminPersonalLinkRoutes } from '../personal-links/personal-link.routes.js';
 import { adminCompanyImportRoutes } from '../company-import/company-import.routes.js';
 import type { CompanyImportService } from '../company-import/company-import.service.js';
 import { adminHomeShowcaseRoutes } from '../home-showcase/home-showcase.routes.js';
@@ -88,6 +89,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminContactRoutes);
   await app.register(adminCompanyImportRoutes, { imports: deps.companyImports });
   await app.register(adminCompanyInviteRoutes, { invites: deps.companyInvites });
+  await app.register(adminPersonalLinkRoutes);
   await app.register(adminHomeShowcaseRoutes, { showcase: deps.homeShowcase });
   // Paid places at the top of directory pages, for the plan settings page.
   app.get('/sponsorships', async () => ({ items: await deps.sponsorships.listActive() }));
