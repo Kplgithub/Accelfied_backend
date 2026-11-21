@@ -1,5 +1,6 @@
 import type { Mailer } from '../../lib/mailer.js';
-import { renderEmail } from './email-layout.js';
+import type { EmailContent } from './email-layout.js';
+import { renderPlainEmail } from './plain-email.js';
 
 interface Person {
   email: string;
@@ -31,8 +32,9 @@ export class NotificationService {
     return `${this.websiteUrl.replace(/\/+$/, '')}${path}`;
   }
 
-  private send(message: Parameters<typeof renderEmail>[0]): void {
-    this.mailer.send(renderEmail(message, this.link('/email-logo.png'))).catch(() => undefined);
+  /** Account emails use the plain layout so inboxes treat them as personal mail, not promotions. */
+  private send(message: EmailContent): void {
+    this.mailer.send(renderPlainEmail(message)).catch(() => undefined);
   }
 
   passwordReset(user: Person, token: string): void {
@@ -40,7 +42,7 @@ export class NotificationService {
       to: user.email,
       subject: 'Reset your Accelfied password',
       heading: 'Set a new password',
-      paragraphs: [hello(user), 'Use the button below to set a new password. The link works for one hour.'],
+      paragraphs: [hello(user), 'Use the link below to set a new password. It works for one hour.'],
       button: { label: 'Set a new password', url: this.link(`/reset-password?token=${encodeURIComponent(token)}`) },
       footnote: 'If you did not ask for this, you can ignore this email. Your password stays the same.',
     });
@@ -92,9 +94,8 @@ export class NotificationService {
         paragraphs: [
           hello(owner),
           `Our team checked ${companyName} and the profile is now live. Clients can find you, send briefs and review your work.`,
-          'Next step: invite two or three past clients to write a review. Companies with reviews get far more briefs.',
         ],
-        button: { label: 'Invite clients to review you', url: this.link('/dashboard/company/reviews') },
+        button: { label: 'Ask past clients for a review', url: this.link('/dashboard/company/reviews') },
         footnote: `Your public profile: ${this.link(`/profile/${slug}`)}`,
       });
       return;
@@ -155,7 +156,7 @@ export class NotificationService {
       to: recipient.email,
       subject: `New message from ${senderName}`,
       heading: `${senderName} sent you a message`,
-      paragraphs: [hello(recipient)],
+      paragraphs: [hello(recipient), `${senderName} sent you a message on Accelfied:`],
       quote: preview.length > 600 ? `${preview.slice(0, 600)}…` : preview,
       button: { label: 'Read and reply', url: this.link(`/dashboard/messages/${conversationId}`) },
       footnote: 'We email you about new messages only when you have none unread, so you will not get one email per message.',
