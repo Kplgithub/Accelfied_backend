@@ -310,7 +310,11 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       dotfiles: 'deny',
       immutable: true,
       maxAge: '365d',
-      setHeaders: (res) => res.header('x-content-type-options', 'nosniff'),
+      setHeaders: (res) => {
+        res.header('x-content-type-options', 'nosniff');
+        // Logos and photos are shown on vendor., my. and other sites (badges, emails), not only on www.
+        res.header('cross-origin-resource-policy', 'cross-site');
+      },
     });
   }
 
