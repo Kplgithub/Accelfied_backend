@@ -11,6 +11,8 @@ const personalLinkSchema = new Schema(
     companyName: { type: String, required: true, trim: true },
     /** Anything that helps the admin remember who got it: a person, a phone number. */
     note: { type: String, default: '', trim: true },
+    /** WhatsApp number in international form, digits only (919829000000). Empty when not given. */
+    phone: { type: String, default: '' },
     createdBy: { type: String, default: '' },
     /** Opens by people (link previews and bots left out). */
     clickCount: { type: Number, default: 0 },
@@ -27,6 +29,7 @@ export interface PersonalLink {
   ref: string;
   companyName: string;
   note: string;
+  phone?: string;
   createdBy: string;
   clickCount?: number;
   firstClickedAt?: Date | null;

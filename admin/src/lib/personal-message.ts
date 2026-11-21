@@ -12,3 +12,8 @@ export function personalMessage(companyName: string, url: string): string {
     'Happy to help if you have any questions.',
   ].join('\n');
 }
+
+/** Opens WhatsApp (app or web) on a chat with this number, with the message typed in, ready to send. */
+export function whatsAppUrl(phone: string, message: string): string {
+  return `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+}

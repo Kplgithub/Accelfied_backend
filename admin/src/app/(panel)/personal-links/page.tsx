@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { CopyButton, PersonalLinkDelete, PersonalLinkForm } from '@/components/personal-link-forms';
+import { CopyButton, PersonalLinkDelete, PersonalLinkForm, WhatsAppButton } from '@/components/personal-link-forms';
+import { StatTile } from '@/components/stat-tile';
 import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, WEBSITE_URL } from '@/lib/format';
-import { personalMessage } from '@/lib/personal-message';
+import { personalMessage, whatsAppUrl } from '@/lib/personal-message';
 import type { Page } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Personal links' };
@@ -14,6 +15,7 @@ interface PersonalLink {
   ref: string;
   companyName: string;
   note: string;
+  phone: string;
   createdBy: string;
   clickCount: number;
   firstClickedAt: string | null;
@@ -22,6 +24,8 @@ interface PersonalLink {
 }
 
 const CLICKED = ['yes', 'no'] as const;
+/** The tiles jump to the list, which sits below the form. */
+const LIST = '#all-links';
 type Clicked = (typeof CLICKED)[number];
 
 export default async function PersonalLinksPage({ searchParams }: PageProps<'/personal-links'>) {
@@ -45,17 +49,11 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
         intro="Make a join link for a company you message yourself (WhatsApp, your own email). It opens accelfied.com/join, and you see here who opened it and when. Nothing is emailed from Accelfied."
       />
 
-      <div className="mb-6 grid grid-cols-3 gap-3">
-        {[
-          ['Links made', data.all],
-          ['Opened', data.clicked],
-          ['Open rate', `${clickRate}%`],
-        ].map(([label, value]) => (
-          <Card key={label as string}>
-            <p className="text-xs text-ink-faint">{label}</p>
-            <p className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{value}</p>
-          </Card>
-        ))}
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Links made" value={data.all} href={`/personal-links${LIST}`} active={!clicked} />
+        <StatTile label="Opened" value={data.clicked} href={`/personal-links?clicked=yes${LIST}`} active={clicked === 'yes'} />
+        <StatTile label="Not opened yet" value={Math.max(0, data.all - data.clicked)} href={`/personal-links?clicked=no${LIST}`} active={clicked === 'no'} />
+        <StatTile label="Open rate" value={`${clickRate}%`} />
       </div>
 
       <Card>
@@ -64,8 +62,10 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
       </Card>
 
       <div className="mt-10 mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="font-display text-xl font-semibold text-ink">All links</h2>
-        <SearchBox action="/personal-links" defaultValue={q} placeholder="Search company or note" hidden={clicked ? { clicked } : {}} />
+        <h2 id="all-links" className="scroll-mt-20 font-display text-xl font-semibold text-ink">
+          {clicked === 'yes' ? 'Companies that opened their link' : clicked === 'no' ? 'Not opened yet' : 'All links'}
+        </h2>
+        <SearchBox action="/personal-links" defaultValue={q} placeholder="Search company, note or number" hidden={clicked ? { clicked } : {}} />
       </div>
       <div className="mb-4">
         <Chips
@@ -104,12 +104,18 @@ export default async function PersonalLinksPage({ searchParams }: PageProps<'/pe
                       <td data-label="Company" className="px-5 py-3">
                         <p className="font-medium text-ink">{link.companyName}</p>
                         {link.note && <p className="text-xs text-ink-faint">{link.note}</p>}
+                        {link.phone && (
+                          <a href={whatsAppUrl(link.phone, personalMessage(link.companyName, url))} target="_blank" rel="noreferrer" className="text-xs font-medium text-accent hover:underline">
+                            +{link.phone}
+                          </a>
+                        )}
                       </td>
                       <td data-label="Link" className="px-5 py-3">
                         <p className="max-w-[320px] truncate font-mono text-xs text-ink-soft">{url}</p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           <CopyButton value={url} label="Copy link" />
                           <CopyButton value={personalMessage(link.companyName, url)} label="Copy message" />
+                          {link.phone && <WhatsAppButton phone={link.phone} message={personalMessage(link.companyName, url)} />}
                         </div>
                       </td>
                       <td data-label="Opened" className="px-5 py-3 text-xs">

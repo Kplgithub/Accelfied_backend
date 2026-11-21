@@ -1,10 +1,24 @@
 'use client';
 
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, MessageCircle } from 'lucide-react';
 import { useActionState, useState } from 'react';
 import { createPersonalLink, deletePersonalLink, type PersonalLinkState } from '@/app/personal-link-actions';
 import { Field, inputClass, Submit } from './form';
-import { personalMessage } from '@/lib/personal-message';
+import { personalMessage, whatsAppUrl } from '@/lib/personal-message';
+
+export function WhatsAppButton({ phone, message }: { phone: string; message: string }) {
+  return (
+    <a
+      href={whatsAppUrl(phone, message)}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1fa855] px-3 text-xs font-medium text-white transition-colors hover:bg-[#178a45]"
+    >
+      <MessageCircle className="size-3.5" aria-hidden="true" />
+      Send on WhatsApp
+    </a>
+  );
+}
 
 export function CopyButton({ value, label, className = '' }: { value: string; label: string; className?: string }) {
   const [copied, setCopied] = useState(false);
@@ -28,7 +42,7 @@ export function CopyButton({ value, label, className = '' }: { value: string; la
   );
 }
 
-function NewLink({ url, companyName }: { url: string; companyName: string }) {
+function NewLink({ url, companyName, phone }: { url: string; companyName: string; phone?: string }) {
   const [message, setMessage] = useState(() => personalMessage(companyName, url));
   return (
     <div role="status" className="mt-4 space-y-3 rounded-xl border border-accent/30 bg-accent-tint/40 p-4">
@@ -40,7 +54,10 @@ function NewLink({ url, companyName }: { url: string; companyName: string }) {
       <Field label="Message to send" hint="Edit it if you like, then copy and paste it into WhatsApp or your email.">
         <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={10} className={`${inputClass} text-sm`} />
       </Field>
-      <CopyButton value={message} label="Copy message" />
+      <div className="flex flex-wrap gap-2">
+        <CopyButton value={message} label="Copy message" />
+        {phone && <WhatsAppButton phone={phone} message={message} />}
+      </div>
     </div>
   );
 }
@@ -54,8 +71,11 @@ export function PersonalLinkForm() {
           <Field label="Company name">
             <input name="companyName" required minLength={2} maxLength={120} placeholder="Brightcode Labs" className={inputClass} />
           </Field>
-          <Field label="Note" hint="Optional, only you see it: contact person, phone.">
-            <input name="note" maxLength={200} placeholder="Rahul, +91 98xxx xxxxx" className={inputClass} />
+          <Field label="Note" hint="Optional, only you see it: contact person.">
+            <input name="note" maxLength={200} placeholder="Rahul, founder" className={inputClass} />
+          </Field>
+          <Field label="WhatsApp number" hint="Optional. Then one click opens WhatsApp with the message ready.">
+            <input name="phone" type="tel" inputMode="tel" maxLength={30} placeholder="98290 00000" className={inputClass} />
           </Field>
         </div>
         <Submit pendingText="Making link…">Create link</Submit>
@@ -65,7 +85,7 @@ export function PersonalLinkForm() {
           </p>
         )}
       </form>
-      {state.url && state.companyName && <NewLink key={state.done} url={state.url} companyName={state.companyName} />}
+      {state.url && state.companyName && <NewLink key={state.done} url={state.url} companyName={state.companyName} phone={state.phone} />}
     </div>
   );
 }
