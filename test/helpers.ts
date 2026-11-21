@@ -25,6 +25,10 @@ export async function setupApp(
     testOtp?: string;
     autofillFetch?: ServiceOptions['autofillFetch'];
     autofillRefiner?: ServiceOptions['autofillRefiner'];
+    inboundKey?: string;
+    brevoFetch?: typeof fetch;
+    resolveMx?: ServiceOptions['resolveMx'];
+    supportEmail?: string;
   } = {},
 ): Promise<{ app: FastifyInstance; services: Services }> {
   const uri = process.env.MONGO_URI_TEST ?? 'mongodb://127.0.0.1:27017/accelfied_test?directConnection=true';
@@ -52,6 +56,10 @@ export async function setupApp(
     testOtp: options.testOtp,
     autofillFetch: options.autofillFetch,
     autofillRefiner: options.autofillRefiner,
+    inboundKey: options.inboundKey,
+    brevoFetch: options.brevoFetch,
+    resolveMx: options.resolveMx,
+    supportEmail: options.supportEmail,
   });
   await services.categories.seed();
   resetUsers();

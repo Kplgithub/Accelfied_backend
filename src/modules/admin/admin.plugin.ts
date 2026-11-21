@@ -12,6 +12,8 @@ import { adminCompanyPostRoutes } from '../company-posts/company-post.routes.js'
 import type { CompanyPostService } from '../company-posts/company-post.service.js';
 import type { ClaimService } from '../claims/claim.service.js';
 import { adminCompanyInviteRoutes } from '../company-invites/company-invite.routes.js';
+import type { InviteReplyService } from '../company-invites/invite-replies.js';
+import { adminInviteReplyRoutes } from '../company-invites/invite-replies.routes.js';
 import type { CompanyInviteService } from '../company-invites/company-invite.service.js';
 import { adminPersonalLinkRoutes } from '../personal-links/personal-link.routes.js';
 import { adminCompanyImportRoutes } from '../company-import/company-import.routes.js';
@@ -50,6 +52,7 @@ interface AdminApiDeps {
   categories: CategoryService;
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
+  inviteReplies: InviteReplyService;
   homeShowcase: HomeShowcaseService;
 }
 
@@ -89,6 +92,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminContactRoutes);
   await app.register(adminCompanyImportRoutes, { imports: deps.companyImports });
   await app.register(adminCompanyInviteRoutes, { invites: deps.companyInvites });
+  await app.register(adminInviteReplyRoutes, { replies: deps.inviteReplies });
   await app.register(adminPersonalLinkRoutes);
   await app.register(adminHomeShowcaseRoutes, { showcase: deps.homeShowcase });
   // Paid places at the top of directory pages, for the plan settings page.

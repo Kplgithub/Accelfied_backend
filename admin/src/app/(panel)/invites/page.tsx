@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { StatTile } from '@/components/stat-tile';
-import { InviteManyForm, InviteOneForm, InviteRowActions } from '@/components/company-invite-forms';
+import { ConnectRepliesForm, InviteManyForm, InviteOneForm, InviteRowActions } from '@/components/company-invite-forms';
 import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
@@ -48,6 +48,9 @@ interface Invite {
   lastClickedStep: number | null;
   /** none: plain invite. prepared: live profile made by us, account waiting for a password. active: the company set its password. */
   profile?: 'none' | 'prepared' | 'active';
+  replyCount?: number;
+  lastRepliedAt?: string | null;
+  replies?: Array<{ from: string; name: string; subject: string; text: string; receivedAt: string }>;
   createdAt: string;
 }
 
@@ -63,19 +66,23 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
   const params = await searchParams;
   const status = STATUSES.find((value) => value === params.status) ?? '';
   const clicked: Clicked | '' = CLICKED.find((value) => value === params.clicked) ?? '';
+  const replied: Clicked | '' = CLICKED.find((value) => value === params.replied) ?? '';
   const q = param(params, 'q');
   const page = readPage(params);
-  const data = await adminGet<Page<Invite> & { counts: Record<Status, number>; clicked: number; emailOn: boolean }>('/company-invites', {
+  const [data, replies] = await Promise.all([
+    adminGet<Page<Invite> & { counts: Record<Status, number>; clicked: number; replied?: number; emailOn: boolean }>('/company-invites', {
     status: status || undefined,
     clicked: clicked || undefined,
+    replied: replied || undefined,
     q: q.length >= 2 ? q : undefined,
     page,
     limit: 25,
-  });
+  }),
+    adminGet<{ connected: boolean; domain: string }>('/invite-replies').catch(() => ({ connected: false, domain: '' })),
+  ]);
   const all = STATUSES.reduce((sum, key) => sum + data.counts[key], 0);
   const sentAny = all - data.counts.queued;
   const joinRate = sentAny > 0 ? Math.round((data.counts.joined / sentAny) * 100) : 0;
-  const clickRate = sentAny > 0 ? Math.round((data.clicked / sentAny) * 100) : 0;
 
   return (
     <>
@@ -94,10 +101,20 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
         <StatTile label="Invited" value={all} href={`/invites${LIST}`} active={!status && !clicked} />
         <StatTile label="Waiting to send" value={data.counts.queued} href={`/invites?status=queued${LIST}`} active={status === 'queued' && !clicked} />
         <StatTile label="Clicked the link" value={data.clicked} href={`/invites?clicked=yes${LIST}`} active={clicked === 'yes' && !status} />
-        <StatTile label="Click rate" value={`${clickRate}%`} />
+        <StatTile label="Replied" value={data.replied ?? 0} href={`/invites?replied=yes${LIST}`} active={replied === 'yes' && !status && !clicked} />
         <StatTile label="Joined" value={data.counts.joined} href={`/invites?status=joined${LIST}`} active={status === 'joined' && !clicked} />
         <StatTile label="Join rate" value={`${joinRate}%`} />
       </div>
+
+      {!replies.connected && (
+        <Card className="mb-6">
+          <h2 className="mb-1 font-display text-lg font-semibold text-ink">Show company replies here</h2>
+          <p className="mb-4 text-sm text-ink-soft">
+            When a company answers an invite email, the reply shows under that company below and a copy goes to the support inbox. Follow-ups stop for companies that reply.
+          </p>
+          <ConnectRepliesForm />
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
@@ -112,13 +129,13 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
 
       <div className="mt-10 mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 id="all-invites" className="scroll-mt-20 font-display text-xl font-semibold text-ink">
-          {clicked === 'yes' && !status ? 'Companies that clicked the link' : 'All invites'}
+          {replied === 'yes' && !status ? 'Companies that replied' : clicked === 'yes' && !status ? 'Companies that clicked the link' : 'All invites'}
         </h2>
         <SearchBox
           action="/invites"
           defaultValue={q}
           placeholder="Search email or company"
-          hidden={{ ...(status ? { status } : {}), ...(clicked ? { clicked } : {}) }}
+          hidden={{ ...(status ? { status } : {}), ...(clicked ? { clicked } : {}), ...(replied ? { replied } : {}) }}
         />
       </div>
       <div className="mb-4 flex flex-col gap-3">
@@ -127,7 +144,7 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
         name="status"
         current={status}
         options={[{ value: '', label: `All (${all})` }, ...STATUSES.map((value) => ({ value, label: `${LABEL[value]} (${data.counts[value]})` }))]}
-        keep={{ ...(q ? { q } : {}), ...(clicked ? { clicked } : {}) }}
+        keep={{ ...(q ? { q } : {}), ...(clicked ? { clicked } : {}), ...(replied ? { replied } : {}) }}
       />
       <Chips
         base="/invites"
@@ -138,7 +155,18 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
           { value: 'yes', label: `Clicked (${data.clicked})` },
           { value: 'no', label: 'Not clicked yet' },
         ]}
-        keep={{ ...(q ? { q } : {}), ...(status ? { status } : {}) }}
+        keep={{ ...(q ? { q } : {}), ...(status ? { status } : {}), ...(replied ? { replied } : {}) }}
+      />
+      <Chips
+        base="/invites"
+        name="replied"
+        current={replied}
+        options={[
+          { value: '', label: 'Replied or not' },
+          { value: 'yes', label: `Replied (${data.replied ?? 0})` },
+          { value: 'no', label: 'No reply yet' },
+        ]}
+        keep={{ ...(q ? { q } : {}), ...(status ? { status } : {}), ...(clicked ? { clicked } : {}) }}
       />
       </div>
 
@@ -179,6 +207,26 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                           <a href={profileUrl(invite.companySlug)} target="_blank" rel="noreferrer" className="block text-xs text-accent hover:underline">
                             {invite.profile === 'active' ? 'Profile live, password set' : 'Profile live, waiting for password'}
                           </a>
+                        )}
+                        {invite.replies && invite.replies.length > 0 && (
+                          <details className="mt-2 max-w-md rounded-lg border border-accent/30 bg-accent-tint/40 px-3 py-2 text-xs">
+                            <summary className="cursor-pointer font-medium text-accent-strong">
+                              Replied{(invite.replyCount ?? 0) > 1 ? ` ${invite.replyCount} times` : ''}
+                              {invite.lastRepliedAt ? `, ${formatDateTime(invite.lastRepliedAt)}` : ''}
+                            </summary>
+                            <ul className="mt-2 space-y-3">
+                              {invite.replies.map((reply) => (
+                                <li key={`${reply.receivedAt}-${reply.from}`}>
+                                  <p className="text-ink-faint">
+                                    {reply.name ? `${reply.name} · ` : ''}
+                                    <a href={`mailto:${reply.from}`} className="text-accent hover:underline">{reply.from}</a> · {formatDateTime(reply.receivedAt)}
+                                  </p>
+                                  {reply.subject && <p className="font-medium text-ink">{reply.subject}</p>}
+                                  <p className="mt-1 whitespace-pre-line text-ink-soft">{reply.text || '(empty message)'}</p>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
                         )}
                       </td>
                       <td data-label="Status" className="px-5 py-3">

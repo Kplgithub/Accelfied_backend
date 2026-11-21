@@ -36,13 +36,14 @@ export const adminCompanyInviteRoutes: FastifyPluginAsyncZod<{ invites: CompanyI
           status: z.enum(COMPANY_INVITE_STATUSES).optional(),
           q: z.string().trim().min(2).max(100).optional(),
           clicked: z.enum(['yes', 'no']).optional(),
+          replied: z.enum(['yes', 'no']).optional(),
           page: z.coerce.number().int().min(1).max(1000).default(1),
           limit: z.coerce.number().int().min(1).max(100).default(25),
         }),
       },
     },
     async (request) => invites.list(
-        { status: request.query.status, q: request.query.q, clicked: request.query.clicked ? request.query.clicked === 'yes' : undefined },
+        { status: request.query.status, q: request.query.q, clicked: request.query.clicked ? request.query.clicked === 'yes' : undefined, replied: request.query.replied ? request.query.replied === 'yes' : undefined },
         request.query.page, request.query.limit),
   );
 

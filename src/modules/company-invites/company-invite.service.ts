@@ -7,6 +7,7 @@ import { CompanyModel } from '../companies/company.model.js';
 import { COMPANY_INVITE_STATUSES, CompanyInviteModel, type CompanyInvite, type CompanyInviteStatus } from './company-invite.model.js';
 import { renderInviteEmail } from './invite-email.js';
 import { SETUP_LINK_DAYS, type InviteProfileService } from './invite-profile.js';
+import type { InviteReplyService } from './invite-replies.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Days after the previous email that each follow-up goes out. */
@@ -48,6 +49,10 @@ export interface InviteDto {
   /** none: plain invite. prepared: live profile + account waiting for a password. active: the company set its password. */
   profile: 'none' | 'prepared' | 'active';
   profileSlug: string;
+  replyCount: number;
+  lastRepliedAt: string | null;
+  /** Newest first. */
+  replies: Array<{ from: string; name: string; subject: string; text: string; receivedAt: string }>;
   createdAt: string;
 }
 
@@ -73,6 +78,8 @@ export class CompanyInviteService {
     private readonly log: (message: string, error: unknown) => void = () => undefined,
     /** Publishes a profile and makes a password-less account for invites that ask for one. */
     private readonly profiles?: InviteProfileService,
+    /** Adds a Reply-To that brings company replies back into admin Invites, once connected. */
+    private readonly replies?: InviteReplyService,
   ) {}
 
   get emailOn(): boolean {
@@ -150,26 +157,28 @@ export class CompanyInviteService {
   }
 
   async list(
-    filter: { status?: CompanyInviteStatus; q?: string; clicked?: boolean },
+    filter: { status?: CompanyInviteStatus; q?: string; clicked?: boolean; replied?: boolean },
     page: number,
     limit: number,
-  ): Promise<Page<InviteDto> & { counts: Record<CompanyInviteStatus, number>; clicked: number; emailOn: boolean }> {
+  ): Promise<Page<InviteDto> & { counts: Record<CompanyInviteStatus, number>; clicked: number; replied: number; emailOn: boolean }> {
     const query: Record<string, unknown> = {};
     if (filter.status) query.status = filter.status;
+    if (filter.replied !== undefined) query.firstRepliedAt = filter.replied ? { $type: 'date' } : { $not: { $type: 'date' } };
     if (filter.clicked !== undefined) query.firstClickedAt = filter.clicked ? { $type: 'date' } : { $not: { $type: 'date' } };
     if (filter.q) {
       const pattern = new RegExp(escapeRegex(filter.q), 'i');
       query.$or = [{ email: pattern }, { companyName: pattern }];
     }
-    const [rows, total, grouped, clicked] = await Promise.all([
+    const [rows, total, grouped, clicked, replied] = await Promise.all([
       CompanyInviteModel.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean<CompanyInvite[]>(),
       Object.keys(query).length ? CompanyInviteModel.countDocuments(query) : CompanyInviteModel.estimatedDocumentCount(),
       CompanyInviteModel.aggregate<{ _id: CompanyInviteStatus; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
       CompanyInviteModel.countDocuments({ firstClickedAt: { $type: 'date' } }),
+      CompanyInviteModel.countDocuments({ firstRepliedAt: { $type: 'date' } }),
     ]);
     const counts = Object.fromEntries(COMPANY_INVITE_STATUSES.map((status) => [status, 0])) as Record<CompanyInviteStatus, number>;
     for (const row of grouped) counts[row._id] = row.count;
-    return { ...toPage(rows.map(toDto), total, page, limit), counts, clicked, emailOn: this.emailOn };
+    return { ...toPage(rows.map(toDto), total, page, limit), counts, clicked, replied, emailOn: this.emailOn };
   }
 
   /** Sends the next follow-up on the next worker run instead of waiting for its day. */
@@ -301,9 +310,10 @@ export class CompanyInviteService {
         const token = await this.profiles.setupToken(invite.userId, now);
         setupUrl = `${this.websiteUrl.replace(/\/+$/, '')}/reset-password?token=${encodeURIComponent(token)}`;
       }
+      const replyTo = this.replies ? await this.replies.replyTo(invite._id) : '';
       try {
-        await this.mailer.send(
-          renderInviteEmail({
+        await this.mailer.send({
+          ...renderInviteEmail({
             step,
             to: invite.email,
             companyName: invite.companyName,
@@ -314,7 +324,8 @@ export class CompanyInviteService {
             setupUrl,
             setupDays: SETUP_LINK_DAYS,
           }),
-        );
+          ...(replyTo ? { replyTo } : {}),
+        });
       } catch (error) {
         // Try again on a later run.
         this.log(`Invite email to ${invite.email} failed`, error);
@@ -386,6 +397,12 @@ function toDto(invite: CompanyInvite): InviteDto {
     lastClickedStep: invite.lastClickedStep ?? null,
     profile: invite.activatedAt ? 'active' : invite.userId ? 'prepared' : 'none',
     profileSlug: invite.preparedSlug ?? '',
+    replyCount: invite.replyCount ?? 0,
+    lastRepliedAt: invite.lastRepliedAt?.toISOString() ?? null,
+    replies: (invite.replies ?? [])
+      .slice()
+      .reverse()
+      .map((reply) => ({ ...reply, receivedAt: reply.receivedAt.toISOString() })),
     createdAt: invite.createdAt.toISOString(),
   };
 }
