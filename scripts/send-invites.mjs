@@ -19,6 +19,7 @@
  * set-password link (see src/modules/company-invites/invite-profile.ts).
  * The log prints hosts and counts only, never email addresses.
  */
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { hostOf, parseCsv } from './invite-emails.mjs';
 
@@ -32,6 +33,14 @@ const budget = positive(process.env.INVITE_DAILY_BUDGET, 250);
 const followUps = process.env.INVITE_FOLLOW_UPS !== 'false';
 const prepareProfiles = process.env.INVITE_PREPARE_PROFILES !== 'false';
 const DAY = 24 * 60 * 60 * 1000;
+/** For now only companies outside these cities are invited (kapil, 2026-11-21). */
+const SKIP_CITIES = /\bjaipur\b/i;
+/**
+ * Companies that asked not to be contacted, as SHA-256 of the website host (the repo is public,
+ * so names are not written here). Checked against both the website and the email domain.
+ */
+const DO_NOT_CONTACT = new Set(['94c183f15d02f9ddd1d9f937f343241b63a6b59f6cb3a03bb371a87b8221476f']);
+const blocked = (host) => Boolean(host) && DO_NOT_CONTACT.has(createHash('sha256').update(host).digest('hex'));
 const MAX_PAGES = 2000;
 
 function positive(value, fallback) {
@@ -85,10 +94,13 @@ const now = Date.now();
 const [managed, history] = await Promise.all([managedHosts(), inviteHistory(now)]);
 
 const picked = [];
-const counts = { managed: 0, invitedBefore: 0 };
+const counts = { managed: 0, invitedBefore: 0, skippedCity: 0, doNotContact: 0 };
 const seenHosts = new Set();
 for (const row of rows) {
   const host = hostOf(row.website);
+  const mailHost = String(row.email).split('@')[1]?.trim().toLowerCase().replace(/^www\./, '') ?? '';
+  if (blocked(host) || blocked(mailHost)) { counts.doNotContact += 1; console.log('SKIP (do not contact)'); continue; }
+  if (SKIP_CITIES.test(row.city ?? '')) { counts.skippedCity += 1; console.log(`SKIP ${host} (city not targeted)`); continue; }
   if (host && managed.has(host)) { counts.managed += 1; console.log(`SKIP ${host} (already manages a listing)`); continue; }
   if (host && (history.hosts.has(host) || seenHosts.has(host))) { counts.invitedBefore += 1; console.log(`SKIP ${host} (invited before)`); continue; }
   if (host) seenHosts.add(host);
@@ -115,4 +127,4 @@ for (let i = 0; i < batch.length; i += 500) {
   if (result.emailOn === false) console.log('EMAIL_OFF invites are queued until SMTP is set on the server');
 }
 for (const row of batch) if (!apiSkipped.has(row.email.trim().toLowerCase())) console.log(`INVITED ${hostOf(row.website)}`);
-console.log(`CREATED ${created} SKIPPED_BY_API ${JSON.stringify(reasons)} SKIPPED_MANAGED ${counts.managed} SKIPPED_INVITED_BEFORE ${counts.invitedBefore}`);
+console.log(`CREATED ${created} SKIPPED_BY_API ${JSON.stringify(reasons)} SKIPPED_MANAGED ${counts.managed} SKIPPED_INVITED_BEFORE ${counts.invitedBefore} SKIPPED_CITY ${counts.skippedCity} SKIPPED_DO_NOT_CONTACT ${counts.doNotContact}`);
