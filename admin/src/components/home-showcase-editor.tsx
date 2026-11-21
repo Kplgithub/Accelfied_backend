@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, BadgeCheck, ImagePlus, Plus, X } from 'lucide-react
 import { useRef, useState, useTransition } from 'react';
 import { saveHomeShowcase, uploadClientLogo } from '@/app/home-showcase-actions';
 import { CompanyPicker } from './company-picker';
-import { ActionForm, buttonClass, Field, inputClass, Submit } from './form';
+import { ActionForm, buttonClass, Field, inputClass, SaveBar, Submit } from './form';
 import { Card } from './ui';
 
 const MAX_CATEGORIES = 8;
@@ -55,7 +55,7 @@ export function HomeShowcaseEditor({ initial, companies, services }: { initial: 
   const unused = services.filter((service) => !top.categories.some((entry) => entry.service === service.slug));
 
   return (
-    <ActionForm action={saveHomeShowcase} savedText="Saved. The home page updates within a minute." className="max-w-4xl space-y-6">
+    <ActionForm action={saveHomeShowcase} savedText="Saved. The home page updates within a minute." className="max-w-5xl space-y-6">
       <input type="hidden" name="payload" value={JSON.stringify(data)} />
 
       <Card>
@@ -93,7 +93,7 @@ export function HomeShowcaseEditor({ initial, companies, services }: { initial: 
                   <X className="size-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className="mt-3 grid gap-4 sm:grid-cols-[220px_minmax(0,1fr)] sm:pl-9">
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-[220px_minmax(0,1fr)] sm:pl-9">
                 <Field label="Tab text (optional)">
                   <input value={entry.label} maxLength={40} onChange={(event) => setCategory(index, { label: event.target.value })} className={inputClass} placeholder={serviceName.get(entry.service)} />
                 </Field>
@@ -194,7 +194,7 @@ export function HomeShowcaseEditor({ initial, companies, services }: { initial: 
         </Field>
 
         {logos.logos.length > 0 && (
-          <ol className="mt-6 grid gap-3 sm:grid-cols-2">
+          <ol className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {logos.logos.map((logo, index) => (
               <li key={logo.imageUrl} className="rounded-xl border border-line p-3">
                 <div className="flex items-center gap-2">
@@ -244,7 +244,9 @@ export function HomeShowcaseEditor({ initial, companies, services }: { initial: 
         )}
       </Card>
 
-      <Submit>Save home page sections</Submit>
+      <SaveBar note="The home page updates within a minute of saving.">
+        <Submit>Save home page sections</Submit>
+      </SaveBar>
     </ActionForm>
   );
 }

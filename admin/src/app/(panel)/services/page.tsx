@@ -17,7 +17,7 @@ export default async function ServicesPage() {
   return (
     <>
       <PageHeader title="Services" intro="The services companies list under and clients search by. Hiding one removes it from menus and search; companies keep it on their profile." />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           {groups.map(([groupSlug, group]) => (
             <Card key={groupSlug} flush>
@@ -60,7 +60,7 @@ export default async function ServicesPage() {
 
 function ServiceForm({ item, groups = [] }: { item?: Category; groups?: string[] }) {
   return (
-    <ActionForm action={saveCategory} reset={!item} savedText={item ? 'Saved' : 'Added'} className="mt-4 grid gap-4 sm:grid-cols-2">
+    <ActionForm action={saveCategory} reset={!item} savedText={item ? 'Saved' : 'Added'} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
       {item && <input type="hidden" name="existing" value={item.slug} />}
       <Field label="Name">
         <input name="name" defaultValue={item?.name} required minLength={2} maxLength={80} className={inputClass} />

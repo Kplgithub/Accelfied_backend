@@ -75,11 +75,11 @@ export default async function CompanyPage({ params }: PageProps<'/directory/[id]
         <Tile label="Paid in total">{paid}</Tile>
       </dl>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Card>
             <h2 className="font-display text-lg font-semibold">Profile</h2>
-            <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
               <Detail label="Website">
                 <a href={company.website} target="_blank" rel="noreferrer" className="text-accent hover:underline">
                   {company.website.replace(/^https?:\/\//, '')}

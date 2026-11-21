@@ -37,6 +37,11 @@ export interface InviteDto {
   nextSendAt: string | null;
   joinedAt: string | null;
   invitedBy: string;
+  clickCount: number;
+  firstClickedAt: string | null;
+  lastClickedAt: string | null;
+  lastClickedLink: string | null;
+  lastClickedStep: number | null;
   createdAt: string;
 }
 
@@ -133,21 +138,27 @@ export class CompanyInviteService {
     return { created, skipped };
   }
 
-  async list(filter: { status?: CompanyInviteStatus; q?: string }, page: number, limit: number): Promise<Page<InviteDto> & { counts: Record<CompanyInviteStatus, number>; emailOn: boolean }> {
+  async list(
+    filter: { status?: CompanyInviteStatus; q?: string; clicked?: boolean },
+    page: number,
+    limit: number,
+  ): Promise<Page<InviteDto> & { counts: Record<CompanyInviteStatus, number>; clicked: number; emailOn: boolean }> {
     const query: Record<string, unknown> = {};
     if (filter.status) query.status = filter.status;
+    if (filter.clicked !== undefined) query.firstClickedAt = filter.clicked ? { $type: 'date' } : { $not: { $type: 'date' } };
     if (filter.q) {
       const pattern = new RegExp(escapeRegex(filter.q), 'i');
       query.$or = [{ email: pattern }, { companyName: pattern }];
     }
-    const [rows, total, grouped] = await Promise.all([
+    const [rows, total, grouped, clicked] = await Promise.all([
       CompanyInviteModel.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean<CompanyInvite[]>(),
       Object.keys(query).length ? CompanyInviteModel.countDocuments(query) : CompanyInviteModel.estimatedDocumentCount(),
       CompanyInviteModel.aggregate<{ _id: CompanyInviteStatus; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+      CompanyInviteModel.countDocuments({ firstClickedAt: { $type: 'date' } }),
     ]);
     const counts = Object.fromEntries(COMPANY_INVITE_STATUSES.map((status) => [status, 0])) as Record<CompanyInviteStatus, number>;
     for (const row of grouped) counts[row._id] = row.count;
-    return { ...toPage(rows.map(toDto), total, page, limit), counts, emailOn: this.emailOn };
+    return { ...toPage(rows.map(toDto), total, page, limit), counts, clicked, emailOn: this.emailOn };
   }
 
   /** Sends the next follow-up on the next worker run instead of waiting for its day. */
@@ -295,6 +306,11 @@ function toDto(invite: CompanyInvite): InviteDto {
     nextSendAt: invite.nextSendAt?.toISOString() ?? null,
     joinedAt: invite.joinedAt?.toISOString() ?? null,
     invitedBy: invite.invitedBy,
+    clickCount: invite.clickCount ?? 0,
+    firstClickedAt: invite.firstClickedAt?.toISOString() ?? null,
+    lastClickedAt: invite.lastClickedAt?.toISOString() ?? null,
+    lastClickedLink: invite.lastClickedLink ?? null,
+    lastClickedStep: invite.lastClickedStep ?? null,
     createdAt: invite.createdAt.toISOString(),
   };
 }

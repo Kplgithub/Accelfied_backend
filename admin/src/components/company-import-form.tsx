@@ -118,7 +118,7 @@ export function ImportLines({ lines, profileBase }: { lines: Array<ImportLine & 
   return (
     <Card flush>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <table className="table-cards w-full min-w-[760px] text-left text-sm">
           <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
             <tr>
               <th className="px-5 py-3 font-medium">#</th>
@@ -130,8 +130,8 @@ export function ImportLines({ lines, profileBase }: { lines: Array<ImportLine & 
           <tbody className="divide-y divide-line">
             {lines.map((line) => (
               <tr key={line.line} className="align-top">
-                <td className="px-5 py-3 text-ink-faint tabular-nums">{line.line}</td>
-                <td className="px-5 py-3">
+                <td data-label="#" className="px-5 py-3 text-ink-faint tabular-nums">{line.line}</td>
+                <td data-label="Company" className="px-5 py-3">
                   {line.result === 'created' && line.slug ? (
                     <a href={`${profileBase}/${line.slug}`} target="_blank" rel="noreferrer" className="font-medium text-ink hover:text-accent hover:underline">
                       {line.name || 'Unnamed'}
@@ -152,11 +152,11 @@ export function ImportLines({ lines, profileBase }: { lines: Array<ImportLine & 
                     </p>
                   )}
                 </td>
-                <td className="px-5 py-3">
+                <td data-label="Result" className="px-5 py-3">
                   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${RESULT[line.result].className}`}>{RESULT[line.result].label}</span>
                   {line.message && <p className="mt-1 max-w-sm text-xs text-ink-soft">{line.message}</p>}
                 </td>
-                <td className="px-5 py-3 text-xs text-ink-soft">{line.estimated.length ? line.estimated.map((key) => ESTIMATE_LABEL[key] ?? key).join(', ') : 'None'}</td>
+                <td data-label="Estimated, please check" className="px-5 py-3 text-xs text-ink-soft">{line.estimated.length ? line.estimated.map((key) => ESTIMATE_LABEL[key] ?? key).join(', ') : 'None'}</td>
               </tr>
             ))}
           </tbody>

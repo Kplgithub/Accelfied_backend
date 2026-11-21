@@ -45,17 +45,17 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
       )}
 
       {work.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-6">
           {work.map((item) => {
             const count = queues[item.key];
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className="group rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]"
+                className="group rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] sm:p-5"
               >
                 <p className="text-sm text-ink-soft">{item.label}</p>
-                <p className={`mt-1 font-display text-4xl font-semibold tabular-nums ${count ? 'text-brand' : 'text-ink'}`}>{formatCount(count)}</p>
+                <p className={`mt-1 font-display text-3xl font-semibold sm:text-4xl tabular-nums ${count ? 'text-brand' : 'text-ink'}`}>{formatCount(count)}</p>
                 <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent">
                   Open <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </p>
@@ -66,7 +66,7 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
       )}
 
       {analytics && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {(['users', 'leads'] as const).map((key) => {
             const series = trend(key);
             return series ? (
@@ -82,12 +82,12 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         {can(admin, 'payments') && (
           <Card>
             <h2 className="font-display text-xl font-semibold">Revenue</h2>
             <p className="mt-1 text-sm text-ink-faint">This month, in IST, in US dollars.</p>
-            <dl className="mt-5 grid grid-cols-2 gap-5">
+            <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5">
               <Stat label="Collected this month" value={withRupees(revenue.monthTotal, revenueInr.monthTotal)} />
               <Stat label="Before GST" value={withRupees(revenue.monthTaxable, revenueInr.monthTaxable)} />
               <Stat label="Payments this month" value={formatCount(revenue.monthInvoices + revenueInr.monthInvoices)} />
@@ -98,7 +98,7 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
         <Card>
           <h2 className="font-display text-xl font-semibold">On the site</h2>
           <p className="mt-1 text-sm text-ink-faint">Live numbers</p>
-          <dl className="mt-5 grid grid-cols-2 gap-5">
+          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5">
             <Stat label="Live companies" value={formatCount(totals.publishedCompanies)} />
             <Stat label="Verified companies" value={formatCount(totals.verifiedCompanies)} />
             <Stat label="Paying for Verified" value={formatCount(totals.payingCompanies)} />
@@ -115,7 +115,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-sm text-ink-soft">{label}</dt>
-      <dd className="mt-0.5 font-display text-2xl font-semibold text-ink tabular-nums">{value}</dd>
+      <dd className="mt-0.5 font-display text-xl font-semibold break-words text-ink tabular-nums sm:text-2xl">{value}</dd>
     </div>
   );
 }

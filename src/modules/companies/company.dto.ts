@@ -31,6 +31,8 @@ export interface CompanyProfileDto extends Omit<CompanySummaryDto, 'rating'> {
   socials: { linkedin: string; facebook: string; instagram: string; x: string; youtube: string };
   rating: Company['rating'];
   publishedAt: string | null;
+  /** True when someone manages this listing, so the profile can hide "Is this your company?". */
+  claimed: boolean;
 }
 
 export const SUMMARY_PROJECTION = {
@@ -119,5 +121,6 @@ export function toProfile(company: Company): CompanyProfileDto {
       willingToRefer: round1(rating.willingToRefer),
     },
     publishedAt: company.publishedAt?.toISOString() ?? null,
+    claimed: Boolean(company.ownerId),
   };
 }

@@ -26,7 +26,7 @@ export default async function TeamPage() {
   return (
     <>
       <PageHeader title="Team" intro="Give people their own login to the admin panel, with only the sections they need. Every change they make is in the Activity log." />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-4">
           <Card>
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold">

@@ -93,7 +93,7 @@ export default async function PostReadsPage({ params, searchParams }: PageProps<
         ]}
       />
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <SectionTitle title="Views per day" note={`${formatCount(totals.views)} in this period`} />
           <TrendChart label="Views per day" points={data.series.map((point) => ({ bucket: point.bucket, value: point.views }))} />
@@ -104,7 +104,7 @@ export default async function PostReadsPage({ params, searchParams }: PageProps<
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card>
           <SectionTitle title="How far people scroll" note="Share of views that reached each point of the post" />
           <ShareList items={depthRows(totals)} of={totals.views} />
@@ -129,7 +129,7 @@ export default async function PostReadsPage({ params, searchParams }: PageProps<
           <p className="px-5 py-8 text-center text-sm text-ink-faint">No reads in this period yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="table-cards w-full min-w-[560px] text-sm">
               <thead className="border-b border-line bg-paper text-left text-ink-soft">
                 <tr>
                   <th scope="col" className="px-5 py-3 font-medium">
@@ -152,11 +152,11 @@ export default async function PostReadsPage({ params, searchParams }: PageProps<
               <tbody className="divide-y divide-line">
                 {activeDays.map((point) => (
                   <tr key={point.bucket}>
-                    <td className="px-5 py-3 text-ink">{dayLabel.format(new Date(`${point.bucket}T00:00:00Z`))}</td>
-                    <td className="px-3 py-3 text-right font-medium text-ink tabular-nums">{formatCount(point.views)}</td>
-                    <td className="px-3 py-3 text-right text-ink tabular-nums">{formatCount(point.readers)}</td>
-                    <td className="px-3 py-3 text-right text-ink tabular-nums">{formatDuration(point.avgSeconds)}</td>
-                    <td className="px-5 py-3 text-right text-ink tabular-nums">{formatDuration(point.seconds)}</td>
+                    <td data-label="Day (IST)" className="px-5 py-3 text-ink">{dayLabel.format(new Date(`${point.bucket}T00:00:00Z`))}</td>
+                    <td data-label="Views" className="px-3 py-3 text-right font-medium text-ink tabular-nums">{formatCount(point.views)}</td>
+                    <td data-label="Readers" className="px-3 py-3 text-right text-ink tabular-nums">{formatCount(point.readers)}</td>
+                    <td data-label="Avg time" className="px-3 py-3 text-right text-ink tabular-nums">{formatDuration(point.avgSeconds)}</td>
+                    <td data-label="Total time" className="px-5 py-3 text-right text-ink tabular-nums">{formatDuration(point.seconds)}</td>
                   </tr>
                 ))}
               </tbody>

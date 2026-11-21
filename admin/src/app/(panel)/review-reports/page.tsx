@@ -64,7 +64,7 @@ export default async function ReviewReportsPage({ searchParams }: PageProps<'/re
                       <p className="mt-1 font-medium text-ink">
                         {report.review.project.title} · {report.review.ratings.overall.toFixed(1)} stars
                       </p>
-                      <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                      <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                         <Detail label="Reviewer">
                           {report.review.reviewer.name}, {report.review.reviewer.jobTitle} at {report.review.reviewer.companyName}
                         </Detail>

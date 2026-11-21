@@ -48,7 +48,7 @@ export default async function ClaimsPage({ searchParams }: PageProps<'/claims'>)
                       {claim.company.website.replace(/^https?:\/\//, '')}
                     </a>
                   )}
-                  <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
                     <Detail label="Claimed by">
                       {claim.fullName}, {claim.jobTitle}
                     </Detail>

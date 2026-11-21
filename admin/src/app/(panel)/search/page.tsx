@@ -24,7 +24,7 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
       {!q ? (
         <Empty>Type in the search box at the top.</Empty>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {companies && (
             <Card>
               <h2 className="font-display text-lg font-semibold">

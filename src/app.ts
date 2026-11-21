@@ -45,6 +45,7 @@ import { SiteService } from './modules/site/site.service.js';
 import { categoryRoutes } from './modules/categories/category.routes.js';
 import { CategoryService } from './modules/categories/category.service.js';
 import { adminCompanyInviteRoutes, companyInviteRoutes } from './modules/company-invites/company-invite.routes.js';
+import { personalLinkRoutes } from './modules/personal-links/personal-link.routes.js';
 import { CompanyInviteService } from './modules/company-invites/company-invite.service.js';
 import { CompanyImportService } from './modules/company-import/company-import.service.js';
 import { companyRoutes } from './modules/companies/company.routes.js';
@@ -333,6 +334,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(trackRoutes, { stats: services.companyStats });
       await v1.register(companyAnalyticsRoutes, { stats: services.companyStats, companies: services.companies, auth: services.auth });
       await v1.register(companyInviteRoutes, { invites: services.companyInvites });
+      await v1.register(personalLinkRoutes);
       await v1.register(reviewInviteRoutes, { invites: services.invites, companies: services.companies, auth: services.auth });
       await v1.register(contactRoutes, { notify: services.notify, ipSalt: env.IP_HASH_SALT });
       await v1.register(sponsoredRoutes, { sponsorships: services.sponsorships });
