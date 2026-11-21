@@ -1,7 +1,11 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { HOURLY_RATES, TEAM_SIZES } from '../shared/constants.js';
 
-export const COMPANY_STATUSES = ['pending', 'published', 'rejected', 'suspended'] as const;
+/**
+ * draft: a profile Accelfied prepared from the company's public website for a company invite. Hidden
+ * everywhere and kept out of the review queue until the company sets its password; it then becomes pending.
+ */
+export const COMPANY_STATUSES = ['pending', 'published', 'rejected', 'suspended', 'draft'] as const;
 export type CompanyStatus = (typeof COMPANY_STATUSES)[number];
 
 const locationSchema = new Schema(

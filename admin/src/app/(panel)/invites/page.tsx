@@ -46,6 +46,8 @@ interface Invite {
   lastClickedAt: string | null;
   lastClickedLink: string | null;
   lastClickedStep: number | null;
+  /** none: plain invite. prepared: hidden draft profile waiting for a password. active: the company set its password. */
+  profile?: 'none' | 'prepared' | 'active';
   createdAt: string;
 }
 
@@ -173,6 +175,8 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                             Asked to claim their listing
                           </a>
                         )}
+                        {invite.profile === 'prepared' && <p className="text-xs text-ink-soft">Hidden profile ready, waiting for password</p>}
+                        {invite.profile === 'active' && <p className="text-xs text-accent">Password set, profile in Listings review</p>}
                       </td>
                       <td data-label="Status" className="px-5 py-3">
                         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[invite.status]}`}>{LABEL[invite.status]}</span>

@@ -47,6 +47,7 @@ import { CategoryService } from './modules/categories/category.service.js';
 import { adminCompanyInviteRoutes, companyInviteRoutes } from './modules/company-invites/company-invite.routes.js';
 import { personalLinkRoutes } from './modules/personal-links/personal-link.routes.js';
 import { CompanyInviteService } from './modules/company-invites/company-invite.service.js';
+import { InviteProfileService } from './modules/company-invites/invite-profile.js';
 import { CompanyImportService } from './modules/company-import/company-import.service.js';
 import { companyRoutes } from './modules/companies/company.routes.js';
 import { CompanyService } from './modules/companies/company.service.js';
@@ -197,7 +198,14 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     options.autofillRefiner ?? null,
     options.log,
   );
-  const companyInvites = new CompanyInviteService(mailer, options.websiteUrl ?? 'http://localhost:3000', options.log);
+  const companyInvites = new CompanyInviteService(
+    mailer,
+    options.websiteUrl ?? 'http://localhost:3000',
+    options.log,
+    new InviteProfileService(autofill, categories),
+  );
+  // When the invited company opens its prepared account, the draft profile goes to the review queue.
+  auth.onAccountOpened = (userId) => companyInvites.activateUser(userId);
   const vendorTools = new VendorToolsService(cache, companies, website);
   const companySearch = new CompanySearchService(cache);
   const homeShowcase = new HomeShowcaseService(cache, categories, uploads, website);

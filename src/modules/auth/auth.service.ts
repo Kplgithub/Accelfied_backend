@@ -40,6 +40,12 @@ interface CachedSession {
 }
 
 export class AuthService {
+  /**
+   * Runs after someone proves they own an account's email: a password set through an emailed
+   * link, or a Google/LinkedIn sign-in linked to an existing account. Prepared company invites use it.
+   */
+  onAccountOpened?: (userId: Types.ObjectId) => Promise<void>;
+
   constructor(
     private readonly cache: Cache,
     private readonly notify: NotificationService,
@@ -180,7 +186,10 @@ export class AuthService {
     }>();
     if (!reset) throw new HttpError(400, 'INVALID_TOKEN', 'This reset link is invalid or has expired. Please ask for a new one.');
     await UserModel.updateOne({ _id: reset.userId }, { $set: { passwordHash: await hashPassword(password) } });
+    // The link was emailed to this address, so opening it proves the person reads that inbox.
+    await UserModel.updateOne({ _id: reset.userId, emailVerifiedAt: null }, { $set: { emailVerifiedAt: new Date() } });
     await this.endAllSessions(reset.userId);
+    await this.onAccountOpened?.(reset.userId).catch(() => undefined);
   }
 
   async changePassword(userId: string, currentPassword: string, password: string, keepTokenHash: string): Promise<void> {
@@ -249,6 +258,7 @@ export class AuthService {
     }
     if (user.status !== 'active') throw new HttpError(403, 'FORBIDDEN', 'This account has been suspended');
     await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() }, $min: { emailVerifiedAt: new Date() } });
+    if (!created) await this.onAccountOpened?.(user._id).catch(() => undefined);
     user = { ...user, emailVerifiedAt: user.emailVerifiedAt ?? new Date() };
     // Social sign-in keeps people signed in, like most sites do.
     return { ...(await this.issueSession(user, true, meta)), created };

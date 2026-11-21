@@ -8,7 +8,8 @@
 # Uses the same secrets as deploy.yml (SSH_HOST, SSH_USER, SSH_PRIVATE_KEY).
 # Optional repository variables: INVITE_LIMIT (new invites per run, default 100),
 # INVITE_DAILY_BUDGET (emails a day incl. follow-ups, default 250 for the Brevo free plan of 300),
-# INVITE_FOLLOW_UPS (false = first email only).
+# INVITE_FOLLOW_UPS (false = first email only),
+# INVITE_PREPARE_PROFILES (false = plain invites without a prepared hidden profile + set-password link).
 # The repository is public: logs show company hosts and counts, never email addresses.
 name: Send company invites
 
@@ -57,7 +58,7 @@ jobs:
             node scripts/invite-emails.mjs "$f" "/tmp/ready-$(basename "$f")"
           done
           # One file for the server, header once.
-          echo "email,company,website" > /tmp/ready.csv
+          echo "email,company,website,city" > /tmp/ready.csv
           for f in /tmp/ready-*.csv; do
             if [ -f "$f" ]; then tail -n +2 "$f" >> /tmp/ready.csv; fi
           done
@@ -77,4 +78,4 @@ jobs:
           TARGET="${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}"
           ssh -i ~/.ssh/deploy_key "$TARGET" "mkdir -p $DEST"
           scp -i ~/.ssh/deploy_key scripts/invite-emails.mjs scripts/send-invites.mjs /tmp/ready.csv "$TARGET:$DEST/"
-          ssh -i ~/.ssh/deploy_key "$TARGET" "cd $APP_DIR && INVITE_LIMIT='${{ vars.INVITE_LIMIT }}' INVITE_DAILY_BUDGET='${{ vars.INVITE_DAILY_BUDGET }}' INVITE_FOLLOW_UPS='${{ vars.INVITE_FOLLOW_UPS }}' node --env-file=.env $DEST/send-invites.mjs $DEST/ready.csv; code=\$?; rm -rf $DEST; exit \$code"
+          ssh -i ~/.ssh/deploy_key "$TARGET" "cd $APP_DIR && INVITE_LIMIT='${{ vars.INVITE_LIMIT }}' INVITE_DAILY_BUDGET='${{ vars.INVITE_DAILY_BUDGET }}' INVITE_FOLLOW_UPS='${{ vars.INVITE_FOLLOW_UPS }}' INVITE_PREPARE_PROFILES='${{ vars.INVITE_PREPARE_PROFILES }}' node --env-file=.env $DEST/send-invites.mjs $DEST/ready.csv; code=\$?; rm -rf $DEST; exit \$code"

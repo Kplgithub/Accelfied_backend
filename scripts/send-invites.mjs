@@ -14,6 +14,9 @@
  * within INVITE_DAILY_BUDGET (default 250, which leaves room for sign-in codes and other
  * site mail). INVITE_LIMIT caps new invites per run (default 100).
  * INVITE_FOLLOW_UPS=false sends the first email only.
+ * INVITE_PREPARE_PROFILES=false sends plain invites. By default the server prepares a hidden
+ * draft profile and a password-less account for each company and the email carries a
+ * set-password link (see src/modules/company-invites/invite-profile.ts).
  * The log prints hosts and counts only, never email addresses.
  */
 import { readFile } from 'node:fs/promises';
@@ -27,6 +30,7 @@ const headers = { 'content-type': 'application/json', 'x-admin-key': key, 'x-adm
 const limit = positive(process.env.INVITE_LIMIT, 100);
 const budget = positive(process.env.INVITE_DAILY_BUDGET, 250);
 const followUps = process.env.INVITE_FOLLOW_UPS !== 'false';
+const prepareProfiles = process.env.INVITE_PREPARE_PROFILES !== 'false';
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_PAGES = 2000;
 
@@ -88,12 +92,13 @@ for (const row of rows) {
   if (host && managed.has(host)) { counts.managed += 1; console.log(`SKIP ${host} (already manages a listing)`); continue; }
   if (host && (history.hosts.has(host) || seenHosts.has(host))) { counts.invitedBefore += 1; console.log(`SKIP ${host} (invited before)`); continue; }
   if (host) seenHosts.add(host);
-  picked.push({ email: row.email, companyName: row.company.slice(0, 120), website: row.website });
+  picked.push({ email: row.email, companyName: row.company.slice(0, 120), website: row.website, city: (row.city ?? '').slice(0, 80) });
 }
 
 const room = Math.max(0, budget - history.dueSoon);
 const allowed = Math.min(limit, room);
 const batch = picked.slice(0, allowed);
+console.log(`PREPARE_PROFILES ${prepareProfiles}`);
 console.log(`READY ${rows.length} NEW ${picked.length} FOLLOW_UPS_NEXT_24H ${history.dueSoon} BUDGET ${budget} ALLOWED ${allowed}`);
 if (picked.length > allowed) console.log(`HELD_BACK ${picked.length - allowed} (daily email budget or INVITE_LIMIT)`);
 
@@ -101,7 +106,7 @@ let created = 0;
 const reasons = {};
 const apiSkipped = new Set();
 for (let i = 0; i < batch.length; i += 500) {
-  const result = await call('POST', '/admin/company-invites', { invites: batch.slice(i, i + 500), followUps });
+  const result = await call('POST', '/admin/company-invites', { invites: batch.slice(i, i + 500), followUps, prepareProfiles });
   created += result.created;
   for (const skip of result.skipped) {
     reasons[skip.reason] = (reasons[skip.reason] ?? 0) + 1;
