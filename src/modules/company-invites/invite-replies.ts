@@ -112,7 +112,14 @@ export class InviteReplyService {
     if (!res) throw new HttpError(502, 'BREVO_UNREACHABLE', 'Could not reach Brevo. Please try again.');
     if (!res.ok) {
       const body = (await res.text().catch(() => '')).slice(0, 300);
-      if (res.status === 401) throw new HttpError(400, 'BREVO_KEY', 'Brevo did not accept this API key. Use an API key (SMTP & API > API keys), not the SMTP key.');
+      if (res.status === 401) {
+        // Brevo also answers 401 when the key is fine but our server's IP is not in its Authorized IPs list.
+        const reason = brevoMessage(body);
+        const ip = /ip/i.test(reason)
+          ? ' Add this server\'s IP in Brevo > Security > Authorized IPs (or turn off IP blocking), then try again.'
+          : ' Use an API key starting with xkeysib- (SMTP & API > API keys), not the SMTP key.';
+        throw new HttpError(400, 'BREVO_KEY', `Brevo refused the request${reason ? `: ${reason}` : ''}.${ip}`);
+      }
       // Brevo answers 400 "already exists" when the webhook was made before: that is fine.
       if (!/already exist/i.test(body)) throw new HttpError(400, 'BREVO_ERROR', `Brevo said: ${body || res.status}`);
     }
@@ -189,6 +196,16 @@ export class InviteReplyService {
         .catch(() => undefined);
     }
     return true;
+  }
+}
+
+/** Brevo errors look like {"code":"unauthorized","message":"..."}. */
+function brevoMessage(body: string): string {
+  try {
+    const message = (JSON.parse(body) as { message?: unknown }).message;
+    return typeof message === 'string' ? message.slice(0, 200) : '';
+  } catch {
+    return body.slice(0, 200);
   }
 }
 

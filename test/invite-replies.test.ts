@@ -25,6 +25,9 @@ let services: Services;
 const brevoFetch = (async (url: string, init: RequestInit) => {
   brevoCalls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
   if ((init.headers as Record<string, string>)['api-key'] === 'bad-key-0000') return new Response('{"message":"Key not found"}', { status: 401 });
+  if ((init.headers as Record<string, string>)['api-key'] === 'blocked-ip-key') {
+    return new Response('{"code":"unauthorized","message":"We have detected you are using an unrecognised IP address 142.93.219.133."}', { status: 401 });
+  }
   return new Response('{"id":42}', { status: 201 });
 }) as unknown as typeof fetch;
 
@@ -66,6 +69,11 @@ describe('company replies to invite emails', () => {
     mx = [{ exchange: 'inbound1.sendinblue.com' }, { exchange: 'inbound2.sendinblue.com' }];
     const bad = await app.inject({ method: 'POST', url: '/v1/admin/invite-replies/connect', headers: admin, payload: { domain: 'reply.accelfied.test', brevoApiKey: 'bad-key-0000' } });
     expect(bad.statusCode).toBe(400);
+    expect(bad.json<{ message: string }>().message).toContain('Key not found');
+    expect(bad.json<{ message: string }>().message).toContain('xkeysib-');
+
+    const blocked = await app.inject({ method: 'POST', url: '/v1/admin/invite-replies/connect', headers: admin, payload: { domain: 'reply.accelfied.test', brevoApiKey: 'blocked-ip-key' } });
+    expect(blocked.json<{ message: string }>().message).toContain('Authorized IPs');
 
     const ok = await app.inject({ method: 'POST', url: '/v1/admin/invite-replies/connect', headers: admin, payload: { domain: 'Reply.Accelfied.test', brevoApiKey: 'xkeysib-good-key' } });
     expect(ok.statusCode).toBe(200);
