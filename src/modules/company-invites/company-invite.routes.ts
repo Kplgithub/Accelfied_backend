@@ -23,6 +23,7 @@ const invite = z.object({
   companyName: z.string().trim().min(2).max(120),
   contactName: z.string().trim().max(120).default(''),
   website,
+  city: z.string().trim().max(80).default(''),
 });
 
 /** Admin side, registered inside /v1/admin (admin key and activity log). */
@@ -54,12 +55,17 @@ export const adminCompanyInviteRoutes: FastifyPluginAsyncZod<{ invites: CompanyI
           invites: z.array(invite).min(1).max(MAX_INVITES_PER_REQUEST),
           /** false sends the first email only. */
           followUps: z.boolean().default(true),
+          /**
+           * true: before the first email, publish a profile made from the company's website with
+           * an account without a password as its owner, and put a set-password link in the emails.
+           */
+          prepareProfiles: z.boolean().default(false),
         }),
       },
     },
     async (request, reply) => {
       const actor = String(request.headers['x-admin-actor'] ?? '').slice(0, 200).toLowerCase();
-      const result = await invites.create(request.body.invites, { followUps: request.body.followUps, actor });
+      const result = await invites.create(request.body.invites, { followUps: request.body.followUps, actor, prepareProfiles: request.body.prepareProfiles });
       return reply.code(201).send({ ...result, emailOn: invites.emailOn });
     },
   );

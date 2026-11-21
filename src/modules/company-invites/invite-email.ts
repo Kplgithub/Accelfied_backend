@@ -17,6 +17,13 @@ export interface InviteEmailInput {
   companySlug: string;
   websiteUrl: string;
   unsubscribeToken: string;
+  /**
+   * Set when we published a profile and made an account for the company: the button then
+   * opens the set-password page for that account instead of the join page.
+   */
+  setupUrl?: string;
+  /** How many days the set-password link works. */
+  setupDays?: number;
 }
 
 const BENEFITS = [
@@ -29,23 +36,56 @@ const BENEFITS = [
 /** The invite and its two follow-ups, in Accelfied's email style, with a plain text version for every one. */
 export function renderInviteEmail(input: InviteEmailInput): MailMessage {
   const site = input.websiteUrl.replace(/\/+$/, '');
-  const claim = Boolean(input.companySlug);
+  const prepared = Boolean(input.setupUrl);
+  const claim = !prepared && Boolean(input.companySlug);
   // Both links pass through the website so the admin panel can show who clicked. The real
   // destinations (with the campaign tags) are in inviteTargetPath.
-  const ctaUrl = trackedInviteUrl(site, input.unsubscribeToken, 'join', input.step);
-  const profileUrl = claim ? trackedInviteUrl(site, input.unsubscribeToken, 'profile', input.step) : '';
+  const ctaUrl = prepared ? input.setupUrl! : trackedInviteUrl(site, input.unsubscribeToken, 'join', input.step);
+  const profileUrl = input.companySlug ? trackedInviteUrl(site, input.unsubscribeToken, 'profile', input.step) : '';
   const unsubscribeUrl = `${site}/unsubscribe?token=${encodeURIComponent(input.unsubscribeToken)}`;
   const company = input.companyName;
   // We usually only know the company, not the person, so every email greets the company.
   const hello = `Hi ${company},`;
-  const cta = claim ? 'Claim my free profile' : 'Create my free listing';
+  const cta = prepared ? 'Set my password' : claim ? 'Claim my free profile' : 'Create my free listing';
+  const days = input.setupDays ?? 30;
+  const signIn = `Your sign-in email is ${input.to}. The button works for ${days} days. After that, use "Forgot password" on the sign-in page.`;
 
   let subject: string;
   let heading: string;
   let paragraphs: string[];
   let showBenefits = true;
 
-  if (input.step <= 1) {
+  if (prepared) {
+    if (input.step <= 1) {
+      subject = `${company} is now listed on Accelfied`;
+      heading = `${company} has a free profile on Accelfied`;
+      paragraphs = [
+        hello,
+        `Accelfied helps businesses find IT, design and marketing companies by reading real reviews from past clients. We have listed ${company} using the public details on your website, and made an account for this email address so you can manage the profile.`,
+        'Set a password to sign in. You can then correct anything, add your logo and portfolio, and start collecting reviews from your clients.',
+        signIn,
+      ];
+    } else if (input.step === 2) {
+      subject = `Re: your ${company} profile on Accelfied`;
+      heading = 'Your profile is ready for you';
+      paragraphs = [
+        hello,
+        `A few days ago we listed ${company} on Accelfied. Right now the profile only has the basics from your website. Set a password to update it.`,
+        'Companies that list early collect reviews first, and reviews are what buyers look at before they get in touch.',
+        signIn,
+      ];
+    } else {
+      subject = `Last note about the ${company} profile`;
+      heading = 'This is our last email about this';
+      showBenefits = false;
+      paragraphs = [
+        hello,
+        `We will not email you about the ${company} profile again. It stays on Accelfied, and you can sign in to manage it whenever you like.`,
+        'If someone else at your company handles marketing, feel free to forward this to them.',
+        signIn,
+      ];
+    }
+  } else if (input.step <= 1) {
     if (claim) {
       subject = `${company} is on Accelfied. Claim your profile`;
       heading = `${company} already has a profile on Accelfied`;

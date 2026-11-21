@@ -46,6 +46,8 @@ interface Invite {
   lastClickedAt: string | null;
   lastClickedLink: string | null;
   lastClickedStep: number | null;
+  /** none: plain invite. prepared: live profile made by us, account waiting for a password. active: the company set its password. */
+  profile?: 'none' | 'prepared' | 'active';
   createdAt: string;
 }
 
@@ -168,9 +170,14 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                           {invite.contactName ? `${invite.contactName} · ` : ''}
                           {invite.email}
                         </p>
-                        {invite.companySlug && (
+                        {invite.companySlug && (invite.profile ?? 'none') === 'none' && (
                           <a href={profileUrl(invite.companySlug)} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
                             Asked to claim their listing
+                          </a>
+                        )}
+                        {invite.profile && invite.profile !== 'none' && invite.companySlug && (
+                          <a href={profileUrl(invite.companySlug)} target="_blank" rel="noreferrer" className="block text-xs text-accent hover:underline">
+                            {invite.profile === 'active' ? 'Profile live, password set' : 'Profile live, waiting for password'}
                           </a>
                         )}
                       </td>

@@ -6,7 +6,7 @@
  *   node scripts/invite-emails.mjs content/invites/2026-11-21.csv /tmp/ready.csv
  *
  * Input CSV: company,website[,city,service] (an optional email column is used as is).
- * Output CSV: email,company,website, one row per company where an email was found on the
+ * Output CSV: email,company,website,city, one row per company where an email was found on the
  * company's own site (home page, then its contact/about pages) and the email's domain has a
  * mail server. The repository is public, so the log prints hosts and counts, never emails.
  */
@@ -198,7 +198,7 @@ async function main([input, output]) {
     const host = hostOf(website);
     if (!company || !host || seenHosts.has(host)) continue;
     seenHosts.add(host);
-    work.push({ company, website: /^https?:\/\//i.test(website) ? website : `https://${website}`, host, email: (row.email || '').toLowerCase() });
+    work.push({ company, website: /^https?:\/\//i.test(website) ? website : `https://${website}`, host, city: row.city || '', email: (row.email || '').toLowerCase() });
   }
   const ready = [];
   let next = 0;
@@ -210,7 +210,7 @@ async function main([input, output]) {
       if (!email) ({ email, reason } = await findEmail(row.website));
       if (email && !(await hasMailServer(email.split('@')[1]))) { reason = 'email domain has no mail server'; email = ''; }
       if (email) {
-        ready.push({ email, company: row.company, website: row.website });
+        ready.push({ email, company: row.company, website: row.website, city: row.city });
         console.log(`FOUND ${row.host}`);
       } else console.log(`NOEMAIL ${row.host} (${reason})`);
     }
@@ -219,7 +219,7 @@ async function main([input, output]) {
   // Keep the order of the input file, so the most relevant companies are invited first.
   const order = new Map(work.map((row, index) => [row.host, index]));
   ready.sort((a, b) => order.get(hostOf(a.website)) - order.get(hostOf(b.website)));
-  await writeFile(output, toCsv(ready, ['email', 'company', 'website']));
+  await writeFile(output, toCsv(ready, ['email', 'company', 'website', 'city']));
   console.log(`COMPANIES ${work.length} WITH_EMAIL ${ready.length}`);
 }
 

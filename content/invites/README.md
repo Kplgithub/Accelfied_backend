@@ -1,7 +1,7 @@
 # Daily company invites
 
 Each file `YYYY-MM-DD.csv` is one day's list of India IT companies to invite to Accelfied.
-Columns: `company,website,city,service` (city and service are only for our records).
+Columns: `company,website,city,service` (city is used for the prepared profile when the website names none; service is only for our records).
 
 Adding a new list file on `main` or a `claude/*` branch runs `.github/workflows/send-invites.yml`:
 
@@ -14,6 +14,12 @@ Adding a new list file on `main` or a `claude/*` branch runs `.github/workflows/
    budget (repository variable `INVITE_DAILY_BUDGET`, default 250 for the Brevo free plan of 300/day).
 3. The server's invite worker sends the first email within 5 minutes, and follow-ups after 3 and 7
    more days. Follow-ups stop when the company signs up, claims its listing or unsubscribes.
+4. Ready profiles (on unless the repository variable `INVITE_PREPARE_PROFILES` is `false`): before the
+   first email the server reads the company's website, publishes a profile right away (like a bulk
+   import) and makes an account with no password as its owner. Each email carries a set-password link
+   (30 days; "Forgot password" works after that). Setting the password, or signing in with Google or
+   LinkedIn with that email, stops the emails. On unsubscribe or an admin Stop before that, the account
+   is deleted and the profile stays as an unclaimed listing. Companies already listed get the claim email.
 
 Lists hold only public company names and websites. Never commit email addresses here: the
 repository is public. Files are used once; editing an old list does not send anything.

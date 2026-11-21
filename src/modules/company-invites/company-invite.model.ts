@@ -39,12 +39,24 @@ const companyInviteSchema = new Schema(
     /** Which link and which email (1 to 3) the latest click came from. */
     lastClickedLink: { type: String },
     lastClickedStep: { type: Number },
+    /** City from the invite list, used for the prepared profile when the website does not name one. */
+    city: { type: String, default: '', trim: true },
+    /** Publish a profile and make an account before the first email, and send a set-password link. */
+    prepareProfile: { type: Boolean, default: false },
+    /** The account made for the company. It has no password until the company opens the set-password link. */
+    userId: { type: Schema.Types.ObjectId, ref: 'User' },
+    /** The profile we published for the company. */
+    preparedCompanyId: { type: Schema.Types.ObjectId, ref: 'Company' },
+    preparedSlug: { type: String, default: '' },
+    /** When the company set its password (or signed in with Google or LinkedIn) and took over the profile. */
+    activatedAt: { type: Date },
   },
   { timestamps: true },
 );
 companyInviteSchema.index({ nextSendAt: 1 }, { partialFilterExpression: { nextSendAt: { $type: 'date' } } });
 companyInviteSchema.index({ status: 1, createdAt: -1 });
 companyInviteSchema.index({ createdAt: -1 });
+companyInviteSchema.index({ userId: 1 }, { partialFilterExpression: { userId: { $exists: true } } });
 companyInviteSchema.index({ firstClickedAt: -1 }, { partialFilterExpression: { firstClickedAt: { $type: 'date' } } });
 
 export interface CompanyInvite {
@@ -68,6 +80,12 @@ export interface CompanyInvite {
   lastClickedAt?: Date | null;
   lastClickedLink?: string;
   lastClickedStep?: number;
+  city?: string;
+  prepareProfile?: boolean;
+  userId?: Types.ObjectId | null;
+  preparedCompanyId?: Types.ObjectId | null;
+  preparedSlug?: string;
+  activatedAt?: Date | null;
   createdAt: Date;
 }
 export const CompanyInviteModel = model('CompanyInvite', companyInviteSchema);

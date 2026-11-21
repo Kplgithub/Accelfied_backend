@@ -6,6 +6,7 @@ import { UserModel } from '../auth/user.model.js';
 import { CompanyModel } from '../companies/company.model.js';
 import { COMPANY_INVITE_STATUSES, CompanyInviteModel, type CompanyInvite, type CompanyInviteStatus } from './company-invite.model.js';
 import { renderInviteEmail } from './invite-email.js';
+import { SETUP_LINK_DAYS, type InviteProfileService } from './invite-profile.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Days after the previous email that each follow-up goes out. */
@@ -21,6 +22,8 @@ export interface NewInvite {
   companyName: string;
   contactName?: string;
   website?: string;
+  /** Used for a prepared profile when the website does not name a city. */
+  city?: string;
 }
 
 export interface InviteDto {
@@ -42,6 +45,9 @@ export interface InviteDto {
   lastClickedAt: string | null;
   lastClickedLink: string | null;
   lastClickedStep: number | null;
+  /** none: plain invite. prepared: live profile + account waiting for a password. active: the company set its password. */
+  profile: 'none' | 'prepared' | 'active';
+  profileSlug: string;
   createdAt: string;
 }
 
@@ -65,13 +71,15 @@ export class CompanyInviteService {
     private readonly mailer: Mailer,
     private readonly websiteUrl: string,
     private readonly log: (message: string, error: unknown) => void = () => undefined,
+    /** Publishes a profile and makes a password-less account for invites that ask for one. */
+    private readonly profiles?: InviteProfileService,
   ) {}
 
   get emailOn(): boolean {
     return this.mailer.delivers !== false;
   }
 
-  async create(invites: NewInvite[], options: { followUps: boolean; actor: string }): Promise<{ created: number; skipped: InviteSkip[] }> {
+  async create(invites: NewInvite[], options: { followUps: boolean; actor: string; prepareProfiles?: boolean }): Promise<{ created: number; skipped: InviteSkip[] }> {
     const skipped: InviteSkip[] = [];
     const seen = new Set<string>();
     const rows: Array<NewInvite & { email: string; line: number }> = [];
@@ -119,6 +127,9 @@ export class CompanyInviteService {
         nextSendAt: now,
         unsubscribeToken: randomBytes(24).toString('base64url'),
         invitedBy: options.actor,
+        city: (row.city ?? '').trim().slice(0, 80),
+        // An existing unclaimed listing keeps the claim email; nothing new is made for it.
+        prepareProfile: Boolean(options.prepareProfiles && this.profiles && row.website && !listing),
       });
     }
     let created = 0;
@@ -173,12 +184,45 @@ export class CompanyInviteService {
 
   async stop(id: string): Promise<boolean> {
     const result = await CompanyInviteModel.updateOne({ _id: id, status: { $in: ['queued', 'sent'] } }, { $set: { status: 'stopped' }, $unset: { nextSendAt: 1 } });
+    if (result.matchedCount > 0) await this.discardPrepared({ _id: id });
     return result.matchedCount > 0;
+  }
+
+  /** Deletes the account made for an invite (the profile stays as an unclaimed listing), unless the company already took it over. */
+  private async discardPrepared(filter: Record<string, unknown>): Promise<void> {
+    if (!this.profiles) return;
+    const invite = await CompanyInviteModel.findOne(filter, { userId: 1, preparedCompanyId: 1, activatedAt: 1 }).lean<CompanyInvite>();
+    if (invite?.userId) await this.profiles.discard(invite);
+  }
+
+  /** Called when someone sets a password through a reset link: a prepared profile goes to the review queue. */
+  async activateUser(userId: Types.ObjectId): Promise<void> {
+    await this.profiles?.activate(userId);
+  }
+
+  /**
+   * Stops the emails to companies that took over their prepared account in a way the auth
+   * hook does not see. Only invites still sending are checked.
+   */
+  async sweepPrepared(now = new Date()): Promise<number> {
+    if (!this.profiles) return 0;
+    let activated = 0;
+    const waiting = await CompanyInviteModel.find(
+      { userId: { $exists: true }, activatedAt: { $exists: false }, status: { $in: ['queued', 'sent'] }, nextSendAt: { $type: 'date' } },
+      { userId: 1 },
+    )
+      .limit(5000)
+      .lean<CompanyInvite[]>();
+    for (const invite of waiting) {
+      if ((await this.profiles.isActive(invite.userId!)) && (await this.profiles.activate(invite.userId!, now))) activated += 1;
+    }
+    return activated;
   }
 
   async unsubscribe(token: string): Promise<{ companyName: string } | null> {
     const invite = await CompanyInviteModel.findOne({ unsubscribeToken: token }, { companyName: 1, status: 1 }).lean<{ _id: Types.ObjectId; companyName: string; status: CompanyInviteStatus }>();
     if (!invite) return null;
+    await this.discardPrepared({ _id: invite._id });
     // Someone who already joined stays "joined"; either way no more emails go out.
     await CompanyInviteModel.updateOne(
       { _id: invite._id },
@@ -204,7 +248,8 @@ export class CompanyInviteService {
   /** Runs the sender now unless a run is already going. */
   private kick(): void {
     if (!this.timer || this.running) return;
-    this.running = this.sendDue()
+    this.running = this.sweepPrepared()
+      .then(() => this.sendDue())
       .then(() => undefined)
       .catch((error) => this.log('Company invite run failed', error))
       .finally(() => {
@@ -224,6 +269,7 @@ export class CompanyInviteService {
       ).lean<CompanyInvite>();
       if (!invite) break;
       if (await this.hasJoined(invite)) {
+        if (invite.userId) await this.profiles?.activate(invite.userId, now);
         await CompanyInviteModel.updateOne({ _id: invite._id }, { $set: { status: 'joined', joinedAt: now }, $unset: { nextSendAt: 1 } });
         continue;
       }
@@ -232,6 +278,29 @@ export class CompanyInviteService {
         continue;
       }
       const step = invite.sendCount + 1;
+      let setupUrl = '';
+      if (this.profiles && invite.prepareProfile && !invite.userId && step === 1) {
+        // Reading the website takes a few seconds; the lease above keeps other workers off this invite.
+        const result = await this.profiles.prepare(invite).catch((error) => {
+          this.log(`Preparing a profile for ${invite.companyName} failed`, error);
+          return { kind: 'skip' as const, reason: 'error' };
+        });
+        if (result.kind === 'later') {
+          await CompanyInviteModel.updateOne({ _id: invite._id }, { $set: { nextSendAt: new Date(now.getTime() + 60_000) } });
+          continue;
+        }
+        if (result.kind === 'prepared') {
+          const prepared = { userId: result.userId, preparedCompanyId: result.companyId, preparedSlug: result.slug, companySlug: result.slug };
+          Object.assign(invite, prepared);
+          await CompanyInviteModel.updateOne({ _id: invite._id }, { $set: prepared });
+        } else {
+          await CompanyInviteModel.updateOne({ _id: invite._id }, { $set: { prepareProfile: false } });
+        }
+      }
+      if (this.profiles && invite.userId) {
+        const token = await this.profiles.setupToken(invite.userId, now);
+        setupUrl = `${this.websiteUrl.replace(/\/+$/, '')}/reset-password?token=${encodeURIComponent(token)}`;
+      }
       try {
         await this.mailer.send(
           renderInviteEmail({
@@ -242,6 +311,8 @@ export class CompanyInviteService {
             companySlug: invite.companySlug,
             websiteUrl: this.websiteUrl,
             unsubscribeToken: invite.unsubscribeToken,
+            setupUrl,
+            setupDays: SETUP_LINK_DAYS,
           }),
         );
       } catch (error) {
@@ -264,6 +335,8 @@ export class CompanyInviteService {
 
   /** An account with the invited email exists, or the listing we made for them now has an owner. */
   private async hasJoined(invite: CompanyInvite): Promise<boolean> {
+    // The account we prepared exists from the start; it only counts once the company sets a password.
+    if (invite.userId) return this.profiles ? this.profiles.isActive(invite.userId) : false;
     if (await UserModel.exists({ email: invite.email })) return true;
     if (invite.companyId && (await CompanyModel.exists({ _id: invite.companyId, ownerId: { $exists: true, $ne: null } }))) return true;
     return false;
@@ -311,6 +384,8 @@ function toDto(invite: CompanyInvite): InviteDto {
     lastClickedAt: invite.lastClickedAt?.toISOString() ?? null,
     lastClickedLink: invite.lastClickedLink ?? null,
     lastClickedStep: invite.lastClickedStep ?? null,
+    profile: invite.activatedAt ? 'active' : invite.userId ? 'prepared' : 'none',
+    profileSlug: invite.preparedSlug ?? '',
     createdAt: invite.createdAt.toISOString(),
   };
 }
