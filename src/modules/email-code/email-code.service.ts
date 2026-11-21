@@ -6,7 +6,7 @@ import type { Mailer } from '../../lib/mailer.js';
 import { EmailTokenModel } from '../auth/email-token.model.js';
 import { SessionModel } from '../auth/session.model.js';
 import { UserModel } from '../auth/user.model.js';
-import { renderEmail } from '../notifications/email-layout.js';
+import { renderPlainEmail } from '../notifications/plain-email.js';
 import { EmailCodeModel } from './email-code.model.js';
 
 const CODE_TTL_MINUTES = 10;
@@ -116,10 +116,9 @@ export class EmailCodeService {
       },
       { upsert: true },
     );
-    const base = this.websiteUrl.replace(/\/+$/, '');
     this.mailer
       .send(
-        renderEmail(
+        renderPlainEmail(
           {
             to: user.email,
             subject: `${code} is your Accelfied code`,
@@ -132,7 +131,6 @@ export class EmailCodeService {
             ],
             footnote: 'If you did not create an Accelfied account, you can ignore this email.',
           },
-          `${base}/email-logo.png`,
         ),
       )
       .catch(() => undefined);
