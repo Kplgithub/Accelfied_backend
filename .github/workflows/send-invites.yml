@@ -9,7 +9,7 @@
 # Optional repository variables: INVITE_LIMIT (new invites per run, default 100),
 # INVITE_DAILY_BUDGET (emails a day incl. follow-ups, default 250 for the Brevo free plan of 300),
 # INVITE_FOLLOW_UPS (false = first email only),
-# INVITE_PREPARE_PROFILES (false = plain invites without a prepared hidden profile + set-password link).
+# INVITE_PREPARE_PROFILES (false = plain invites without a ready profile + set-password link).
 # The repository is public: logs show company hosts and counts, never email addresses.
 name: Send company invites
 

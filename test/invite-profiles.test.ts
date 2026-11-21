@@ -75,8 +75,8 @@ function tokenIn(mail: MailMessage): string {
 
 const lastMailTo = (email: string) => mailer.sent.filter((mail) => mail.to === email).at(-1)!;
 
-describe('invites with a prepared profile and a set-password link', () => {
-  it('prepares a hidden draft profile and a password-less account, and emails a set-password link', async () => {
+describe('invites with a ready, live profile and a set-password link', () => {
+  it('publishes a profile with a password-less account as owner, and emails a set-password link', async () => {
     await invite([
       { email: 'hello@bluepeak.example', companyName: 'Bluepeak Labs', website: 'bluepeak.example', city: 'Jaipur' },
       { email: 'info@cedar.example', companyName: 'Cedar Apps', website: 'https://cedar.example', city: 'Indore' },
@@ -85,19 +85,19 @@ describe('invites with a prepared profile and a set-password link', () => {
     expect(await services.companyInvites.sendDue(new Date())).toBe(3);
 
     const first = lastMailTo('hello@bluepeak.example');
-    expect(first.subject).toBe('Bluepeak Labs, your free Accelfied profile is ready');
+    expect(first.subject).toBe('Bluepeak Labs is now listed on Accelfied');
     expect(first.text).toContain('Hi Bluepeak Labs,');
-    expect(first.text).toContain('The profile is not public yet.');
+    expect(first.text).toContain('We have listed Bluepeak Labs using the public details on your website');
     expect(first.text).toContain('Your sign-in email is hello@bluepeak.example. The button works for 30 days');
     expect(first.text).toContain('Set my password: https://accelfied.test/reset-password?token=');
-    expect(first.text).toContain('Stop these emails and delete the prepared profile');
+    expect(first.text).toContain('See the profile: https://accelfied.test/api/invite/');
     expect(first.html).toContain('Set my password');
 
     const user = await UserModel.findOne({ email: 'hello@bluepeak.example' }).lean();
     expect(user).toMatchObject({ passwordHash: '', accountType: 'provider', firstName: 'Bluepeak Labs' });
     expect(user!.emailVerifiedAt ?? null).toBeNull();
     const company = await CompanyModel.findOne({ ownerId: user!._id }).lean();
-    expect(company).toMatchObject({ name: 'Bluepeak Labs', status: 'draft', website: 'https://bluepeak.example' });
+    expect(company).toMatchObject({ name: 'Bluepeak Labs', status: 'published', website: 'https://bluepeak.example' });
     expect(company!.headquarters).toMatchObject({ city: 'Jaipur', countryCode: 'IN', country: 'India' });
     expect(company!.applicant!.jobTitle).toBe(PREPARED_BY);
     expect(company!.contact!.email).toBe('hello@bluepeak.example');
@@ -107,14 +107,13 @@ describe('invites with a prepared profile and a set-password link', () => {
     const cedar = await CompanyModel.findOne({ name: 'Cedar Apps' }).lean();
     expect(cedar!.headquarters).toMatchObject({ city: 'Indore', countryCode: 'IN' });
 
-    // Hidden from the public profile page and the admin review queue.
-    expect((await app.inject({ method: 'GET', url: `/v1/companies/${company!.slug}` })).statusCode).toBe(404);
-    const queue = await app.inject({ method: 'GET', url: '/v1/admin/companies?status=pending', headers: admin });
-    expect(queue.json<{ items: Array<{ slug: string }> }>().items.map((row) => row.slug)).not.toContain(company!.slug);
-
-    // An admin cannot publish it before the company has seen it.
-    const publish = await app.inject({ method: 'PATCH', url: `/v1/admin/companies/${company!._id}`, headers: admin, payload: { status: 'published' } });
-    expect(publish.statusCode).toBe(409);
+    // Live on the public profile page right away.
+    expect(company!.publishedAt).toBeInstanceOf(Date);
+    expect((await app.inject({ method: 'GET', url: `/v1/companies/${company!.slug}` })).statusCode).toBe(200);
+    // The "see the profile" link opens it.
+    const invited = await CompanyInviteModel.findOne({ email: 'hello@bluepeak.example' }).lean();
+    const click = await app.inject({ method: 'POST', url: '/v1/company-invites/click', payload: { token: invited!.unsubscribeToken, link: 'profile', step: 1, record: false } });
+    expect(click.json<{ path: string }>().path).toContain(`/profile/${company!.slug}`);
 
     // A website we cannot read gets the plain invite and nothing is made for it.
     expect(lastMailTo('info@broken.example').subject).toBe('Invitation: list Broken Site Co on Accelfied for free');
@@ -132,14 +131,14 @@ describe('invites with a prepared profile and a set-password link', () => {
     await services.companyInvites.sendDue(later);
     const second = lastMailTo('hello@bluepeak.example');
     expect(second.subject).toBe('Re: your Bluepeak Labs profile on Accelfied');
-    expect(second.text).toContain('It stays hidden until you set a password');
+    expect(second.text).toContain('Set a password to update it.');
     const invite = await CompanyInviteModel.findOne({ email: 'hello@bluepeak.example' }).lean();
     expect(invite).toMatchObject({ status: 'sent', sendCount: 2 });
     // Only one profile and one account, however many emails go out.
     expect(await CompanyModel.countDocuments({ name: 'Bluepeak Labs' })).toBe(1);
   });
 
-  it('hands the profile over when the company sets its password through the link', async () => {
+  it('stops the emails once the company sets its password through the link', async () => {
     // The link in the first email still works after the follow-up.
     const token = tokenIn(mailer.sent.find((mail) => mail.to === 'hello@bluepeak.example')!);
     const reset = await app.inject({ method: 'POST', url: '/v1/auth/reset-password', payload: { token, password: 'Bluepeak2026' } });
@@ -148,7 +147,7 @@ describe('invites with a prepared profile and a set-password link', () => {
     const user = await UserModel.findOne({ email: 'hello@bluepeak.example' }).lean();
     expect(user!.emailVerifiedAt).toBeInstanceOf(Date);
     const company = await CompanyModel.findOne({ ownerId: user!._id }).lean();
-    expect(company!.status).toBe('pending');
+    expect(company!.status).toBe('published');
     const invite = await CompanyInviteModel.findOne({ email: 'hello@bluepeak.example' }).lean();
     expect(invite).toMatchObject({ status: 'joined' });
     expect(invite!.activatedAt).toBeInstanceOf(Date);
@@ -157,60 +156,68 @@ describe('invites with a prepared profile and a set-password link', () => {
     const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'hello@bluepeak.example', password: 'Bluepeak2026' } });
     expect(login.statusCode).toBe(200);
 
-    // Now in the review queue, and an admin can approve it as usual.
-    const queue = await app.inject({ method: 'GET', url: '/v1/admin/companies?status=pending', headers: admin });
-    expect(queue.json<{ items: Array<{ slug: string }> }>().items.map((row) => row.slug)).toContain(company!.slug);
     const before = mailer.sent.length;
     await services.companyInvites.sendDue(new Date(Date.now() + 11 * DAY));
     expect(mailer.sent.slice(before).some((mail) => mail.to === 'hello@bluepeak.example')).toBe(false);
   });
 
-  it('deletes the prepared account and profile when the company unsubscribes', async () => {
+  it('deletes the unused account on unsubscribe, keeping the profile as an unclaimed listing', async () => {
     const invite = await CompanyInviteModel.findOne({ email: 'info@cedar.example' }).lean();
     expect(invite!.userId).toBeTruthy();
     const res = await app.inject({ method: 'POST', url: '/v1/company-invites/unsubscribe', payload: { token: invite!.unsubscribeToken } });
     expect(res.statusCode).toBe(200);
     expect(await UserModel.exists({ email: 'info@cedar.example' })).toBeNull();
-    expect(await CompanyModel.exists({ name: 'Cedar Apps' })).toBeNull();
+    const cedar = await CompanyModel.findOne({ name: 'Cedar Apps' }).lean();
+    expect(cedar!.status).toBe('published');
+    expect(cedar!.ownerId ?? null).toBeNull();
     expect(await PasswordResetModel.exists({ userId: invite!.userId })).toBeNull();
     expect(await CompanyInviteModel.findOne({ _id: invite!._id }).lean()).toMatchObject({ status: 'unsubscribed' });
   });
 
-  it('deletes them when an admin stops the invite, and when nobody sets a password in time', async () => {
+  it('deletes the unused account when an admin stops the invite, and the last email says the profile stays', async () => {
     await invite([
       { email: 'info@maple.example', companyName: 'Maple Apps', website: 'https://maple.example', city: 'Surat' },
       { email: 'info@oak.example', companyName: 'Oak Apps', website: 'https://oak.example', city: 'Nagpur' },
     ]);
     const start = new Date(Date.now() + 20 * DAY);
     await services.companyInvites.sendDue(start);
-    expect(await CompanyModel.countDocuments({ name: { $in: ['Maple Apps', 'Oak Apps'] }, status: 'draft' })).toBe(2);
+    expect(await CompanyModel.countDocuments({ name: { $in: ['Maple Apps', 'Oak Apps'] }, status: 'published', ownerId: { $exists: true } })).toBe(2);
 
     const maple = await CompanyInviteModel.findOne({ email: 'info@maple.example' }).lean();
     const stop = await app.inject({ method: 'POST', url: `/v1/admin/company-invites/${maple!._id}/stop`, headers: admin });
     expect(stop.statusCode).toBe(204);
     expect(await UserModel.exists({ email: 'info@maple.example' })).toBeNull();
-    expect(await CompanyModel.exists({ name: 'Maple Apps' })).toBeNull();
+    expect((await CompanyModel.findOne({ name: 'Maple Apps' }).lean())!.ownerId ?? null).toBeNull();
 
-    // Oak gets all three emails, then 30 quiet days, then the sweep removes what was made.
     await services.companyInvites.sendDue(new Date(start.getTime() + 3 * DAY + 60_000));
     await services.companyInvites.sendDue(new Date(start.getTime() + 10 * DAY + 120_000));
-    expect(lastMailTo('info@oak.example').subject).toBe('Last note about the Oak Apps profile');
-    expect(await services.companyInvites.sweepPrepared(new Date(start.getTime() + 20 * DAY))).toEqual({ activated: 0, discarded: 0 });
-    expect(await services.companyInvites.sweepPrepared(new Date(start.getTime() + 41 * DAY))).toEqual({ activated: 0, discarded: 1 });
-    expect(await UserModel.exists({ email: 'info@oak.example' })).toBeNull();
-    expect(await CompanyModel.exists({ name: 'Oak Apps' })).toBeNull();
+    const last = lastMailTo('info@oak.example');
+    expect(last.subject).toBe('Last note about the Oak Apps profile');
+    expect(last.text).toContain('It stays on Accelfied');
+    // The account stays, so "Forgot password" keeps working after the 30-day link.
+    expect(await UserModel.exists({ email: 'info@oak.example' })).toBeTruthy();
+  });
+
+  it('stops the emails when the company signs in with Google using the invited email', async () => {
+    const oak = await CompanyInviteModel.findOne({ email: 'info@oak.example' }).lean();
+    await UserModel.updateOne({ _id: oak!.userId }, { $push: { identities: { provider: 'google', subject: 'oak-1' } } });
+    expect(await services.companyInvites.sweepPrepared()).toBe(0); // its emails already finished
+    await CompanyInviteModel.updateOne({ _id: oak!._id }, { $set: { status: 'sent', nextSendAt: new Date() } });
+    expect(await services.companyInvites.sweepPrepared()).toBe(1);
+    expect(await CompanyInviteModel.findOne({ _id: oak!._id }).lean()).toMatchObject({ status: 'joined' });
   });
 
   it('sends plain invites when prepareProfiles is off, and never touches an existing listing', async () => {
     await invite([{ email: 'team@plain.example', companyName: 'Plain Co', website: 'https://cedar.example' }], false);
     await services.companyInvites.sendDue(new Date(Date.now() + 60 * DAY));
-    expect(lastMailTo('team@plain.example').subject).toBe('Invitation: list Plain Co on Accelfied for free');
+    // Cedar's profile is an unclaimed listing now, so this is the usual claim email.
+    expect(lastMailTo('team@plain.example').subject).toBe('Plain Co is on Accelfied. Claim your profile');
     expect(await UserModel.exists({ email: 'team@plain.example' })).toBeNull();
 
     // Bluepeak already has a listing (the one it took over): a second invite to another inbox makes nothing new.
     await invite([{ email: 'sales@bluepeak.example', companyName: 'Bluepeak Labs', website: 'https://bluepeak.example' }]);
     await services.companyInvites.sendDue(new Date(Date.now() + 61 * DAY));
-    expect(lastMailTo('sales@bluepeak.example').subject).not.toContain('profile is ready');
+    expect(lastMailTo('sales@bluepeak.example').subject).toBe('Invitation: list Bluepeak Labs on Accelfied for free');
     expect(await UserModel.exists({ email: 'sales@bluepeak.example' })).toBeNull();
     expect(await CompanyModel.countDocuments({ name: 'Bluepeak Labs' })).toBe(1);
   });

@@ -14,13 +14,12 @@ Adding a new list file on `main` or a `claude/*` branch runs `.github/workflows/
    budget (repository variable `INVITE_DAILY_BUDGET`, default 250 for the Brevo free plan of 300/day).
 3. The server's invite worker sends the first email within 5 minutes, and follow-ups after 3 and 7
    more days. Follow-ups stop when the company signs up, claims its listing or unsubscribes.
-4. Prepared profiles (on unless the repository variable `INVITE_PREPARE_PROFILES` is `false`): before
-   the first email the server reads the company's website and makes a hidden draft profile plus an
-   account with no password. Each email carries a set-password link (30 days). The draft is never
-   public and is not in the admin review queue. When the company sets its password (or signs in with
-   Google or LinkedIn with that email) it goes to the review queue as pending, and an admin approves it
-   as usual. On unsubscribe, an admin Stop, or no password within 30 days of the last email, the draft
-   and the account are deleted. Companies that already have a listing get the normal claim email.
+4. Ready profiles (on unless the repository variable `INVITE_PREPARE_PROFILES` is `false`): before the
+   first email the server reads the company's website, publishes a profile right away (like a bulk
+   import) and makes an account with no password as its owner. Each email carries a set-password link
+   (30 days; "Forgot password" works after that). Setting the password, or signing in with Google or
+   LinkedIn with that email, stops the emails. On unsubscribe or an admin Stop before that, the account
+   is deleted and the profile stays as an unclaimed listing. Companies already listed get the claim email.
 
 Lists hold only public company names and websites. Never commit email addresses here: the
 repository is public. Files are used once; editing an old list does not send anything.

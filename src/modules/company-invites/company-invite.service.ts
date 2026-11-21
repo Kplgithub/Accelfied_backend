@@ -45,7 +45,7 @@ export interface InviteDto {
   lastClickedAt: string | null;
   lastClickedLink: string | null;
   lastClickedStep: number | null;
-  /** none: plain invite. prepared: hidden profile + account waiting for a password. active: the company set its password. */
+  /** none: plain invite. prepared: live profile + account waiting for a password. active: the company set its password. */
   profile: 'none' | 'prepared' | 'active';
   profileSlug: string;
   createdAt: string;
@@ -71,7 +71,7 @@ export class CompanyInviteService {
     private readonly mailer: Mailer,
     private readonly websiteUrl: string,
     private readonly log: (message: string, error: unknown) => void = () => undefined,
-    /** Prepares a hidden profile and a password-less account for invites that ask for one. */
+    /** Publishes a profile and makes a password-less account for invites that ask for one. */
     private readonly profiles?: InviteProfileService,
   ) {}
 
@@ -188,7 +188,7 @@ export class CompanyInviteService {
     return result.matchedCount > 0;
   }
 
-  /** Removes the hidden profile and account made for an invite, unless the company already took them over. */
+  /** Deletes the account made for an invite (the profile stays as an unclaimed listing), unless the company already took it over. */
   private async discardPrepared(filter: Record<string, unknown>): Promise<void> {
     if (!this.profiles) return;
     const invite = await CompanyInviteModel.findOne(filter, { userId: 1, preparedCompanyId: 1, activatedAt: 1 }).lean<CompanyInvite>();
@@ -201,29 +201,22 @@ export class CompanyInviteService {
   }
 
   /**
-   * Housekeeping for prepared profiles: hands over the ones whose company has set a password
-   * (or signed in with Google or LinkedIn), and deletes the ones nobody took over within
-   * SETUP_LINK_DAYS of the last email.
+   * Stops the emails to companies that took over their prepared account in a way the auth
+   * hook does not see. Only invites still sending are checked.
    */
-  async sweepPrepared(now = new Date()): Promise<{ activated: number; discarded: number }> {
-    if (!this.profiles) return { activated: 0, discarded: 0 };
+  async sweepPrepared(now = new Date()): Promise<number> {
+    if (!this.profiles) return 0;
     let activated = 0;
-    let discarded = 0;
-    const waiting = await CompanyInviteModel.find({ userId: { $exists: true }, activatedAt: { $exists: false } }, { userId: 1, preparedCompanyId: 1, status: 1, nextSendAt: 1, lastSentAt: 1 })
+    const waiting = await CompanyInviteModel.find(
+      { userId: { $exists: true }, activatedAt: { $exists: false }, status: { $in: ['queued', 'sent'] }, nextSendAt: { $type: 'date' } },
+      { userId: 1 },
+    )
       .limit(5000)
       .lean<CompanyInvite[]>();
     for (const invite of waiting) {
-      if (await this.profiles.isActive(invite.userId!)) {
-        if (await this.profiles.activate(invite.userId!, now)) activated += 1;
-        continue;
-      }
-      const finished = !invite.nextSendAt || !['queued', 'sent'].includes(invite.status);
-      const lastEmail = invite.lastSentAt?.getTime() ?? 0;
-      if (finished && now.getTime() - lastEmail > SETUP_LINK_DAYS * DAY) {
-        if (await this.profiles.discard(invite)) discarded += 1;
-      }
+      if ((await this.profiles.isActive(invite.userId!)) && (await this.profiles.activate(invite.userId!, now))) activated += 1;
     }
-    return { activated, discarded };
+    return activated;
   }
 
   async unsubscribe(token: string): Promise<{ companyName: string } | null> {
@@ -297,11 +290,9 @@ export class CompanyInviteService {
           continue;
         }
         if (result.kind === 'prepared') {
-          Object.assign(invite, { userId: result.userId, preparedCompanyId: result.companyId, preparedSlug: result.slug });
-          await CompanyInviteModel.updateOne(
-            { _id: invite._id },
-            { $set: { userId: result.userId, preparedCompanyId: result.companyId, preparedSlug: result.slug } },
-          );
+          const prepared = { userId: result.userId, preparedCompanyId: result.companyId, preparedSlug: result.slug, companySlug: result.slug };
+          Object.assign(invite, prepared);
+          await CompanyInviteModel.updateOne({ _id: invite._id }, { $set: prepared });
         } else {
           await CompanyInviteModel.updateOne({ _id: invite._id }, { $set: { prepareProfile: false } });
         }

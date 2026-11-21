@@ -287,8 +287,6 @@ export class CompanyService {
     if (verified !== undefined) update.verified = verified;
     const company = await CompanyModel.findById(id, { slug: 1, name: 1, status: 1, publishedAt: 1, ownerId: 1, contact: 1 }).lean<Company>();
     if (!company) throw notFound('Company not found');
-    // A prepared invite profile belongs to the company once it sets its password; until then nobody publishes it.
-    if (company.status === 'draft' || status === 'draft') throw conflict('This profile is waiting for the invited company to set its password');
     if (status === 'published' && !company.publishedAt) update.publishedAt = new Date();
     await CompanyModel.updateOne({ _id: id }, { $set: update });
     await this.invalidate(company.slug);

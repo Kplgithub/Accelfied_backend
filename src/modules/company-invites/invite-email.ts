@@ -18,7 +18,7 @@ export interface InviteEmailInput {
   websiteUrl: string;
   unsubscribeToken: string;
   /**
-   * Set when we prepared a hidden profile and an account for the company: the button then
+   * Set when we published a profile and made an account for the company: the button then
    * opens the set-password page for that account instead of the join page.
    */
   setupUrl?: string;
@@ -41,15 +41,14 @@ export function renderInviteEmail(input: InviteEmailInput): MailMessage {
   // Both links pass through the website so the admin panel can show who clicked. The real
   // destinations (with the campaign tags) are in inviteTargetPath.
   const ctaUrl = prepared ? input.setupUrl! : trackedInviteUrl(site, input.unsubscribeToken, 'join', input.step);
-  const profileUrl = claim ? trackedInviteUrl(site, input.unsubscribeToken, 'profile', input.step) : '';
+  const profileUrl = input.companySlug ? trackedInviteUrl(site, input.unsubscribeToken, 'profile', input.step) : '';
   const unsubscribeUrl = `${site}/unsubscribe?token=${encodeURIComponent(input.unsubscribeToken)}`;
   const company = input.companyName;
   // We usually only know the company, not the person, so every email greets the company.
   const hello = `Hi ${company},`;
   const cta = prepared ? 'Set my password' : claim ? 'Claim my free profile' : 'Create my free listing';
   const days = input.setupDays ?? 30;
-  const stopLabel = prepared ? 'Stop these emails and delete the prepared profile' : 'Stop these emails';
-  const signIn = `Your sign-in email is ${input.to}. The button works for ${days} days; after that use "Forgot password" on the sign-in page.`;
+  const signIn = `Your sign-in email is ${input.to}. The button works for ${days} days. After that, use "Forgot password" on the sign-in page.`;
 
   let subject: string;
   let heading: string;
@@ -58,20 +57,20 @@ export function renderInviteEmail(input: InviteEmailInput): MailMessage {
 
   if (prepared) {
     if (input.step <= 1) {
-      subject = `${company}, your free Accelfied profile is ready`;
-      heading = `We have set up a free profile for ${company}`;
+      subject = `${company} is now listed on Accelfied`;
+      heading = `${company} has a free profile on Accelfied`;
       paragraphs = [
         hello,
-        `Accelfied helps businesses find IT, design and marketing companies by reading real reviews from past clients. To save you time, we have prepared a profile for ${company} from the public details on your website, and made an account for this email address.`,
-        'The profile is not public yet. Set a password, check the details, change anything that is not right and send it for review. Nothing goes live until you do.',
+        `Accelfied helps businesses find IT, design and marketing companies by reading real reviews from past clients. We have listed ${company} using the public details on your website, and made an account for this email address so you can manage the profile.`,
+        'Set a password to sign in. You can then correct anything, add your logo and portfolio, and start collecting reviews from your clients.',
         signIn,
       ];
     } else if (input.step === 2) {
       subject = `Re: your ${company} profile on Accelfied`;
-      heading = 'Your profile is waiting for you';
+      heading = 'Your profile is ready for you';
       paragraphs = [
         hello,
-        `A few days ago we prepared a free Accelfied profile for ${company}. It stays hidden until you set a password and check it.`,
+        `A few days ago we listed ${company} on Accelfied. Right now the profile only has the basics from your website. Set a password to update it.`,
         'Companies that list early collect reviews first, and reviews are what buyers look at before they get in touch.',
         signIn,
       ];
@@ -81,7 +80,7 @@ export function renderInviteEmail(input: InviteEmailInput): MailMessage {
       showBenefits = false;
       paragraphs = [
         hello,
-        `We will not email you about this again. If nobody sets a password within ${days} days, we delete the hidden profile and the account we made for ${company}.`,
+        `We will not email you about the ${company} profile again. It stays on Accelfied, and you can sign in to manage it whenever you like.`,
         'If someone else at your company handles marketing, feel free to forward this to them.',
         signIn,
       ];
@@ -139,7 +138,7 @@ export function renderInviteEmail(input: InviteEmailInput): MailMessage {
     '',
     'Team Accelfied',
     '',
-    `You received this because we think ${company} would be a good fit for Accelfied. ${stopLabel}: ${unsubscribeUrl}`,
+    `You received this because we think ${company} would be a good fit for Accelfied. Stop these emails: ${unsubscribeUrl}`,
   ].join('\n');
 
   const p = (value: string) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:${INK}">${escapeHtml(value)}</p>`;
@@ -169,7 +168,7 @@ ${benefits}
 ${profileLink}
 <p style="margin:18px 0 24px;font-size:14px;line-height:1.6;color:${MUTED}">Free to join. No card needed.<br>Team Accelfied</p>
 </td></tr></table>
-<p style="max-width:540px;margin:16px auto 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#7a888e">You received this because we think ${escapeHtml(company)} would be a good fit for Accelfied, a directory of companies rated by their clients. <a href="${escapeAttr(unsubscribeUrl)}" style="color:#7a888e">${escapeHtml(stopLabel)}</a>.</p>
+<p style="max-width:540px;margin:16px auto 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#7a888e">You received this because we think ${escapeHtml(company)} would be a good fit for Accelfied, a directory of companies rated by their clients. <a href="${escapeAttr(unsubscribeUrl)}" style="color:#7a888e">Stop these emails</a>.</p>
 </td></tr></table></body></html>`;
 
   return { to: input.to, subject, text, html };

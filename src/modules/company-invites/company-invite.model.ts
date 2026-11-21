@@ -41,11 +41,11 @@ const companyInviteSchema = new Schema(
     lastClickedStep: { type: Number },
     /** City from the invite list, used for the prepared profile when the website does not name one. */
     city: { type: String, default: '', trim: true },
-    /** Prepare a hidden profile and an account before the first email, and send a set-password link. */
+    /** Publish a profile and make an account before the first email, and send a set-password link. */
     prepareProfile: { type: Boolean, default: false },
     /** The account made for the company. It has no password until the company opens the set-password link. */
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
-    /** The draft profile made for the company. */
+    /** The profile we published for the company. */
     preparedCompanyId: { type: Schema.Types.ObjectId, ref: 'Company' },
     preparedSlug: { type: String, default: '' },
     /** When the company set its password (or signed in with Google or LinkedIn) and took over the profile. */

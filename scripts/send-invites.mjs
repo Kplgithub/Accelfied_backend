@@ -14,8 +14,8 @@
  * within INVITE_DAILY_BUDGET (default 250, which leaves room for sign-in codes and other
  * site mail). INVITE_LIMIT caps new invites per run (default 100).
  * INVITE_FOLLOW_UPS=false sends the first email only.
- * INVITE_PREPARE_PROFILES=false sends plain invites. By default the server prepares a hidden
- * draft profile and a password-less account for each company and the email carries a
+ * INVITE_PREPARE_PROFILES=false sends plain invites. By default the server publishes a
+ * profile and makes a password-less account for each company and the email carries a
  * set-password link (see src/modules/company-invites/invite-profile.ts).
  * The log prints hosts and counts only, never email addresses.
  */

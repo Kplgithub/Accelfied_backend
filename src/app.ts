@@ -202,9 +202,9 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     mailer,
     options.websiteUrl ?? 'http://localhost:3000',
     options.log,
-    new InviteProfileService(autofill, categories),
+    new InviteProfileService(autofill, categories, cache, website),
   );
-  // When the invited company opens its prepared account, the draft profile goes to the review queue.
+  // When the invited company opens its prepared account, its invite emails stop.
   auth.onAccountOpened = (userId) => companyInvites.activateUser(userId);
   const vendorTools = new VendorToolsService(cache, companies, website);
   const companySearch = new CompanySearchService(cache);

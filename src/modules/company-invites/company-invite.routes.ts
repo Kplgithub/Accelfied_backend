@@ -56,8 +56,8 @@ export const adminCompanyInviteRoutes: FastifyPluginAsyncZod<{ invites: CompanyI
           /** false sends the first email only. */
           followUps: z.boolean().default(true),
           /**
-           * true: before the first email, make a hidden draft profile from the company's website
-           * and an account without a password, and put a set-password link in the emails.
+           * true: before the first email, publish a profile made from the company's website with
+           * an account without a password as its owner, and put a set-password link in the emails.
            */
           prepareProfiles: z.boolean().default(false),
         }),

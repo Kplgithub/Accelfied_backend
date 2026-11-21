@@ -1,4 +1,6 @@
 import type { Types } from 'mongoose';
+import type { Cache } from '../../lib/cache.js';
+import type { WebsiteNotifier } from '../../lib/website.js';
 import { HttpError, isDuplicateKey } from '../../lib/errors.js';
 import { slugify } from '../../lib/request.js';
 import { newToken } from '../../lib/tokens.js';
@@ -10,7 +12,7 @@ import { MIN_PROJECT_SIZES, type TeamSize } from '../shared/constants.js';
 import type { AutofillDraft } from '../website-autofill/website-autofill.service.js';
 import { CompanyInviteModel, type CompanyInvite } from './company-invite.model.js';
 
-/** How long a set-password link in an invite works. Each email carries a fresh one. */
+/** How long a set-password link in an invite works. Each email carries a fresh one; after that "Forgot password" works too. */
 export const SETUP_LINK_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
 /** The applicant line on prepared profiles, so admins can tell them from listings a person sent. */
@@ -29,20 +31,22 @@ export type PrepareResult =
 
 /**
  * Prepares a company's account and profile before its first invite email, so the company
- * only has to set a password. Safety rules:
- * - The profile is a draft: hidden from every public page and from the review queue.
+ * only has to set a password (kapil, 2026-11-21: profiles are public at once).
+ * - The profile is published straight away, like a bulk-imported listing, with the invited
+ *   account as its owner.
  * - The account has no password, so nobody can sign in to it until the company opens the
- *   set-password link we emailed to its own address (or signs in with Google or LinkedIn
- *   using that address).
- * - Once the company sets a password the profile goes to the normal admin review queue
- *   (pending). It is only published after an admin approves it.
- * - If the company unsubscribes, is stopped by an admin, or never sets a password within
- *   30 days of the last email, the account and the draft are deleted.
+ *   set-password link we emailed to its own address, uses "Forgot password" with it, or
+ *   signs in with Google or LinkedIn using that address.
+ * - If the company unsubscribes or an admin stops the invite before the company took the
+ *   account over, the account is deleted and the profile stays as an unclaimed listing that
+ *   anyone at the company can claim the usual way.
  */
 export class InviteProfileService {
   constructor(
     private readonly drafter: ProfileDrafter,
     private readonly categories: CategoryService,
+    private readonly cache?: Cache,
+    private readonly website?: WebsiteNotifier,
   ) {}
 
   async prepare(invite: Pick<CompanyInvite, 'email' | 'companyName' | 'website' | 'city'>): Promise<PrepareResult> {
@@ -109,8 +113,12 @@ export class InviteProfileService {
         contact: { email: invite.email, phone: draft.contactPhone },
         ownerId: user._id,
         applicant: { name: invite.companyName, email: invite.email, jobTitle: PREPARED_BY },
-        status: 'draft',
+        status: 'published',
+        publishedAt: new Date(),
       });
+      // A new listing changes directory pages, counts, place pages and sitemaps.
+      await Promise.all([this.cache?.bump('companies'), this.cache?.del('companies:stats')]);
+      this.website?.revalidate(['companies']);
       return { kind: 'prepared', userId: user._id, companyId: company._id, slug: company.slug };
     } catch (error) {
       await UserModel.deleteOne({ _id: user._id });
@@ -131,24 +139,19 @@ export class InviteProfileService {
     return Boolean(await UserModel.exists({ _id: userId, $or: [{ passwordHash: { $nin: ['', null] } }, { 'identities.0': { $exists: true } }] }));
   }
 
-  /**
-   * The company took over its account: the draft goes to the admin review queue and the
-   * invite stops. Safe to call more than once. Returns true when this call did the work.
-   */
+  /** The company took over its account: the invite stops. Safe to call more than once. Returns true when this call did the work. */
   async activate(userId: Types.ObjectId, now = new Date()): Promise<boolean> {
-    const invite = await CompanyInviteModel.findOneAndUpdate(
+    const result = await CompanyInviteModel.updateOne(
       { userId, activatedAt: { $exists: false } },
       { $set: { activatedAt: now, status: 'joined', joinedAt: now }, $unset: { nextSendAt: 1 } },
-      { projection: { preparedCompanyId: 1 } },
-    ).lean<Pick<CompanyInvite, '_id' | 'preparedCompanyId'>>();
-    if (!invite) return false;
-    if (invite.preparedCompanyId) {
-      await CompanyModel.updateOne({ _id: invite.preparedCompanyId, status: 'draft' }, { $set: { status: 'pending' } });
-    }
-    return true;
+    );
+    return result.modifiedCount > 0;
   }
 
-  /** Deletes the account and draft made for an invite, unless the company already took them over. */
+  /**
+   * Deletes the account made for an invite, unless the company already took it over. The
+   * profile stays public as an unclaimed listing.
+   */
   async discard(invite: Pick<CompanyInvite, '_id' | 'userId' | 'preparedCompanyId' | 'activatedAt'>): Promise<boolean> {
     if (!invite.userId || invite.activatedAt) return false;
     if (await this.isActive(invite.userId)) {
@@ -156,11 +159,11 @@ export class InviteProfileService {
       return false;
     }
     await Promise.all([
-      invite.preparedCompanyId ? CompanyModel.deleteOne({ _id: invite.preparedCompanyId, status: 'draft' }) : null,
+      invite.preparedCompanyId ? CompanyModel.updateOne({ _id: invite.preparedCompanyId, ownerId: invite.userId }, { $unset: { ownerId: 1 } }) : null,
       UserModel.deleteOne({ _id: invite.userId, passwordHash: { $in: ['', null] }, 'identities.0': { $exists: false } }),
       PasswordResetModel.deleteMany({ userId: invite.userId }),
     ]);
-    await CompanyInviteModel.updateOne({ _id: invite._id }, { $unset: { userId: 1, preparedCompanyId: 1 }, $set: { preparedSlug: '' } });
+    await CompanyInviteModel.updateOne({ _id: invite._id }, { $unset: { userId: 1 } });
     return true;
   }
 
