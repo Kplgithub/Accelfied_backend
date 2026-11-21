@@ -90,14 +90,14 @@ export function InviteManyForm() {
 export function InviteRowActions({ id, canFollowUp }: { id: string; canFollowUp: boolean }) {
   const [state, action] = useActionState<InviteState, FormData>(followUpInvite, {});
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form action={action} className="flex items-center justify-end gap-2">
       <input type="hidden" name="id" value={id} />
       {canFollowUp && (
-        <Submit name="action" value="follow-up" tone="plain" pendingText="…" className="h-8 px-3 text-xs">
+        <Submit name="action" value="follow-up" tone="plain" pendingText="…" className="h-8! whitespace-nowrap px-3! text-xs!">
           Follow up now
         </Submit>
       )}
-      <Submit name="action" value="stop" tone="stop" pendingText="…" className="h-8 px-3 text-xs">
+      <Submit name="action" value="stop" tone="stop" pendingText="…" className="h-8! whitespace-nowrap px-3! text-xs!">
         Stop
       </Submit>
       {state.error && <span className="text-xs text-danger">{state.error}</span>}
