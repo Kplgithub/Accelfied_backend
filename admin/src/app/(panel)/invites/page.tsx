@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { StatTile } from '@/components/stat-tile';
 import { ConnectRepliesForm, InviteManyForm, InviteOneForm, InviteRowActions } from '@/components/company-invite-forms';
+import Link from 'next/link';
 import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
@@ -138,36 +139,38 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
           hidden={{ ...(status ? { status } : {}), ...(clicked ? { clicked } : {}), ...(replied ? { replied } : {}) }}
         />
       </div>
-      <div className="mb-4 flex flex-col gap-3">
-      <Chips
-        base="/invites"
-        name="status"
-        current={status}
-        options={[{ value: '', label: `All (${all})` }, ...STATUSES.map((value) => ({ value, label: `${LABEL[value]} (${data.counts[value]})` }))]}
-        keep={{ ...(q ? { q } : {}), ...(clicked ? { clicked } : {}), ...(replied ? { replied } : {}) }}
-      />
-      <Chips
-        base="/invites"
-        name="clicked"
-        current={clicked}
-        options={[
-          { value: '', label: 'Clicked or not' },
-          { value: 'yes', label: `Clicked (${data.clicked})` },
-          { value: 'no', label: 'Not clicked yet' },
-        ]}
-        keep={{ ...(q ? { q } : {}), ...(status ? { status } : {}), ...(replied ? { replied } : {}) }}
-      />
-      <Chips
-        base="/invites"
-        name="replied"
-        current={replied}
-        options={[
-          { value: '', label: 'Replied or not' },
-          { value: 'yes', label: `Replied (${data.replied ?? 0})` },
-          { value: 'no', label: 'No reply yet' },
-        ]}
-        keep={{ ...(q ? { q } : {}), ...(status ? { status } : {}), ...(clicked ? { clicked } : {}) }}
-      />
+      <div className="mb-4 rounded-2xl border border-line bg-surface p-3 sm:p-4">
+        <Chips
+          base="/invites"
+          name="status"
+          current={status}
+          options={[{ value: '', label: `All (${all})` }, ...STATUSES.map((value) => ({ value, label: `${LABEL[value]} (${data.counts[value]})` }))]}
+          keep={{ ...(q ? { q } : {}), ...(clicked ? { clicked } : {}), ...(replied ? { replied } : {}) }}
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-3">
+          <Segment
+            label="Clicked link"
+            name="clicked"
+            current={clicked}
+            options={[
+              { value: '', label: 'Any' },
+              { value: 'yes', label: `Yes (${data.clicked})` },
+              { value: 'no', label: 'No' },
+            ]}
+            keep={{ ...(q ? { q } : {}), ...(status ? { status } : {}), ...(replied ? { replied } : {}) }}
+          />
+          <Segment
+            label="Replied"
+            name="replied"
+            current={replied}
+            options={[
+              { value: '', label: 'Any' },
+              { value: 'yes', label: `Yes (${data.replied ?? 0})` },
+              { value: 'no', label: 'No' },
+            ]}
+            keep={{ ...(q ? { q } : {}), ...(status ? { status } : {}), ...(clicked ? { clicked } : {}) }}
+          />
+        </div>
       </div>
 
       {data.items.length === 0 ? (
@@ -175,14 +178,13 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
       ) : (
         <Card flush>
           <div className="overflow-x-auto">
-            <table className="table-cards w-full min-w-[1040px] text-left text-sm">
+            <table className="table-cards w-full min-w-[980px] text-left text-sm">
               <thead className="border-b border-line bg-paper/60 text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-3 font-medium">Company</th>
                   <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Emails sent</th>
+                  <th className="px-5 py-3 font-medium">Emails</th>
                   <th className="px-5 py-3 font-medium">Clicked link</th>
-                  <th className="px-5 py-3 font-medium">Next email</th>
                   <th className="px-5 py-3 font-medium">Invited</th>
                   <th className="px-5 py-3 font-medium" />
                 </tr>
@@ -231,11 +233,14 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                       </td>
                       <td data-label="Status" className="px-5 py-3">
                         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[invite.status]}`}>{LABEL[invite.status]}</span>
-                        {invite.joinedAt && <p className="mt-1 text-xs text-ink-faint">{formatDateTime(invite.joinedAt)}</p>}
+                        {invite.joinedAt && <p className="mt-1 sm:whitespace-nowrap text-xs text-ink-faint">{formatDateTime(invite.joinedAt)}</p>}
                       </td>
-                      <td data-label="Emails sent" className="px-5 py-3 text-ink-soft tabular-nums">
-                        {invite.sendCount} of {invite.maxSends}
-                        {invite.lastSentAt && <p className="text-xs text-ink-faint">Last {formatDateTime(invite.lastSentAt)}</p>}
+                      <td data-label="Emails" className="px-5 py-3 text-xs text-ink-soft">
+                        <p className="text-sm text-ink tabular-nums">
+                          {invite.sendCount} of {invite.maxSends} sent
+                        </p>
+                        {invite.lastSentAt && <p className="sm:whitespace-nowrap text-ink-faint">Last {formatDateTime(invite.lastSentAt)}</p>}
+                        {active && invite.nextSendAt && <p className="sm:whitespace-nowrap">Next {formatDateTime(invite.nextSendAt)}</p>}
                       </td>
                       <td data-label="Clicked link" className="px-5 py-3 text-xs">
                         {invite.firstClickedAt ? (
@@ -243,9 +248,9 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                             <span className="inline-flex rounded-full bg-accent-tint px-2.5 py-0.5 font-medium text-accent-strong">
                               Clicked{invite.clickCount > 1 ? ` ${invite.clickCount} times` : ''}
                             </span>
-                            <p className="mt-1 text-ink-soft">First {formatDateTime(invite.firstClickedAt)}</p>
+                            <p className="mt-1 sm:whitespace-nowrap text-ink-soft">First {formatDateTime(invite.firstClickedAt)}</p>
                             {invite.lastClickedAt && invite.lastClickedAt !== invite.firstClickedAt && (
-                              <p className="text-ink-faint">Last {formatDateTime(invite.lastClickedAt)}</p>
+                              <p className="sm:whitespace-nowrap text-ink-faint">Last {formatDateTime(invite.lastClickedAt)}</p>
                             )}
                             {invite.lastClickedLink && (
                               <p className="text-ink-faint">
@@ -258,12 +263,11 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                           <span className="text-ink-faint">{invite.sendCount > 0 ? 'Not yet' : '–'}</span>
                         )}
                       </td>
-                      <td data-label="Next email" className="px-5 py-3 text-xs text-ink-soft">{active && invite.nextSendAt ? formatDateTime(invite.nextSendAt) : 'None'}</td>
                       <td data-label="Invited" className="px-5 py-3 text-xs text-ink-soft">
-                        {formatDateTime(invite.createdAt)}
+                        <p className="sm:whitespace-nowrap">{formatDateTime(invite.createdAt)}</p>
                         {invite.invitedBy && <p className="text-ink-faint">{invite.invitedBy}</p>}
                       </td>
-                      <td data-label="" className="px-5 py-3">{active && <InviteRowActions id={invite.id} canFollowUp={invite.status === 'sent' && invite.sendCount < 3} />}</td>
+                      <td data-label="" className="px-5 py-3 text-right">{active && <InviteRowActions id={invite.id} canFollowUp={invite.status === 'sent' && invite.sendCount < 3} />}</td>
                     </tr>
                   );
                 })}
@@ -272,7 +276,33 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
           </div>
         </Card>
       )}
-      <QueryPager base="/invites" params={{ status: status || undefined, clicked: clicked || undefined, q: q || undefined }} page={data.page} totalPages={data.totalPages} total={data.total} />
+      <QueryPager base="/invites" params={{ status: status || undefined, clicked: clicked || undefined, replied: replied || undefined, q: q || undefined }} page={data.page} totalPages={data.totalPages} total={data.total} />
     </>
+  );
+}
+
+/** A small "Any / Yes / No" switch for one filter. */
+function Segment({ label, name, current, options, keep }: { label: string; name: string; current: string; options: Array<{ value: string; label: string }>; keep: Record<string, string> }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs font-medium text-ink-faint">{label}</span>
+      <div className="inline-flex rounded-full bg-paper p-0.5 ring-1 ring-line">
+        {options.map((option) => {
+          const query = new URLSearchParams(keep);
+          if (option.value) query.set(name, option.value);
+          const active = option.value === current;
+          return (
+            <Link
+              key={option.value || 'any'}
+              href={`/invites${query.size ? `?${query}` : ''}${LIST}`}
+              aria-current={active ? 'page' : undefined}
+              className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${active ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+            >
+              {option.label}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
   );
 }
