@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Card, Empty, PageHeader, Pager, readPage, serial, SnoCell, SnoHead } from '@/components/ui';
+import { Card, CompanyLink, Empty, PageHeader, Pager, readPage, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, formatCents } from '@/lib/format';
@@ -36,7 +36,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
                     <SnoCell n={serial(data.page, data.limit || 25, index)} />
                     <td data-label="Invoice" className="px-4 py-3 font-medium">{payment.number}</td>
                     <td data-label="Company" className="px-4 py-3">
-                      {payment.company?.name ?? payment.billedTo.name}
+                      {payment.company ? <CompanyLink company={payment.company} className="font-medium text-ink" /> : payment.billedTo.name}
                       {payment.billedTo.gstin && <span className="block font-mono text-xs text-ink-faint">{payment.billedTo.gstin}</span>}
                     </td>
                     <td data-label="Paid on" className="px-4 py-3 text-ink-soft">{formatDateTime(payment.paidAt)}</td>

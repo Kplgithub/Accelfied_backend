@@ -21,7 +21,7 @@ export function Logo({ tone = 'light' }: { tone?: 'dark' | 'light' }) {
         <path d={WORDMARK_PATH} fill="currentColor" />
         <circle cx={WORDMARK_DOT.cx} cy={WORDMARK_DOT.cy} r={WORDMARK_DOT.r} className="fill-brand" />
       </svg>
-      <span className="rounded-md bg-brand/90 px-1.5 py-0.5 text-[11px] font-semibold tracking-wider text-white uppercase">Admin</span>
+      <span className="rounded-md border border-white/25 bg-white/14 px-1.5 py-0.5 text-[11px] font-semibold tracking-wider text-white uppercase">Admin</span>
     </span>
   );
 }

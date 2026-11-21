@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
-import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
+import { Card, CompanyLink, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
@@ -50,7 +50,9 @@ export default async function VerificationsPage({ searchParams }: PageProps<'/ve
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <SerialNo n={serial(data.page, data.limit || 20, index)} />
-                    <h2 className="font-display text-xl font-semibold">{check.company?.name ?? 'Removed company'}</h2>
+                    <h2 className="font-display text-xl font-semibold">
+                      <CompanyLink company={check.company} />
+                    </h2>
                     <Pill tone={check.status}>{TABS.find((tab) => tab.value === check.status)?.label}</Pill>
                     <Pill tone={check.subscriptionStatus ?? 'none'}>Plan: {check.subscriptionStatus ? PLAN[check.subscriptionStatus] ?? check.subscriptionStatus : 'none'}</Pill>
                   </div>

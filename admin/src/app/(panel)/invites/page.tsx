@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { StatTile } from '@/components/stat-tile';
 import { ConnectRepliesForm, InviteManyForm, InviteOneForm, InviteRowActions } from '@/components/company-invite-forms';
 import Link from 'next/link';
-import { Card, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox, serial, SnoCell, SnoHead } from '@/components/ui';
+import { Card, CompanyLink, Chips, Empty, PageHeader, param, QueryPager, readPage, SearchBox, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
@@ -197,10 +197,14 @@ export default async function InvitesPage({ searchParams }: PageProps<'/invites'
                     <tr key={invite.id} className="align-top hover:bg-paper/60">
                       <SnoCell n={serial(data.page, data.limit || 25, index)} />
                       <td data-label="Company" className="min-w-[13rem] px-5 py-3">
-                        <p className="font-medium text-ink">{invite.companyName}</p>
+                        <p className="font-medium text-ink">
+                          {invite.companySlug ? <CompanyLink company={{ slug: invite.companySlug, name: invite.companyName }} /> : invite.companyName}
+                        </p>
                         <p className="text-xs text-ink-faint">
                           {invite.contactName ? `${invite.contactName} · ` : ''}
-                          {invite.email}
+                          <a href={`mailto:${invite.email}`} className="hover:text-accent hover:underline">
+                            {invite.email}
+                          </a>
                         </p>
                         {invite.companySlug && (invite.profile ?? 'none') === 'none' && (
                           <a href={profileUrl(invite.companySlug)} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
@@ -298,7 +302,7 @@ function Segment({ label, name, current, options, keep }: { label: string; name:
               key={option.value || 'any'}
               href={`/invites${query.size ? `?${query}` : ''}${LIST}`}
               aria-current={active ? 'page' : undefined}
-              className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${active ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+              className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${active ? 'bg-gradient-to-br from-night-soft to-ink text-white shadow-[0_8px_18px_-8px_rgb(23_49_59/0.7)]' : 'text-ink-soft hover:text-ink'}`}
             >
               {option.label}
             </Link>

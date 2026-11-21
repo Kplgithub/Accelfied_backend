@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Decision, type Choice } from '@/components/decision';
-import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
+import { Card, CompanyLink, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime } from '@/lib/format';
@@ -41,7 +41,9 @@ export default async function ClaimsPage({ searchParams }: PageProps<'/claims'>)
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <SerialNo n={serial(data.page, data.limit || 20, index)} />
-                    <h2 className="font-display text-xl font-semibold">{claim.company?.name ?? 'Removed company'}</h2>
+                    <h2 className="font-display text-xl font-semibold">
+                      <CompanyLink company={claim.company} />
+                    </h2>
                     <Pill tone={claim.status}>{TABS.find((tab) => tab.value === claim.status)?.label}</Pill>
                   </div>
                   {claim.company?.website && (

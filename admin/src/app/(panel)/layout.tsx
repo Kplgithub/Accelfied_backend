@@ -1,4 +1,4 @@
-import { LogOut, Search } from 'lucide-react';
+import { Clock, LogOut, Search } from 'lucide-react';
 import { Sidebar } from '@/components/sidebar';
 import { adminGet } from '@/lib/api';
 import { can, requireAdmin } from '@/lib/auth';
@@ -15,15 +15,15 @@ export default async function PanelLayout({ children }: LayoutProps<'/'>) {
   const searchable = can(admin, 'companies') || can(admin, 'users');
   const initials = `${admin.firstName[0] ?? ''}${admin.lastName[0] ?? ''}`.toUpperCase();
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[288px_minmax(0,1fr)]">
       <Sidebar
         groups={groups}
         counts={queues}
         footer={
           <div className="flex items-center gap-3">
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">{initials}</span>
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-ink text-sm font-semibold text-white">{initials}</span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">
+              <p className="truncate text-sm font-semibold">
                 {admin.firstName} {admin.lastName}
               </p>
               <p className="truncate text-xs text-paper/55 capitalize">{admin.owner ? 'Owner' : admin.role}</p>
@@ -37,10 +37,10 @@ export default async function PanelLayout({ children }: LayoutProps<'/'>) {
         }
       />
       <div className="min-w-0">
-        <header className="sticky top-14 z-20 border-b border-line bg-paper/85 backdrop-blur-md lg:top-0">
-          <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-8">
+        <header className="sticky top-14 z-20 border-b border-white/60 bg-white/35 backdrop-blur-xl lg:top-0">
+          <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-8">
             {searchable ? (
-              <form action="/search" className="flex h-9 w-full max-w-md items-center gap-2 rounded-lg border border-line bg-surface px-3 focus-within:border-accent">
+              <form action="/search" className="glass-chip flex h-10 w-full max-w-md items-center gap-2 rounded-xl px-3.5 focus-within:border-accent">
                 <Search className="size-4 shrink-0 text-ink-faint" aria-hidden="true" />
                 <label htmlFor="global-search" className="sr-only">
                   Search companies and people
@@ -50,7 +50,9 @@ export default async function PanelLayout({ children }: LayoutProps<'/'>) {
             ) : (
               <span />
             )}
-            <p className="ml-auto hidden text-xs text-ink-faint sm:block">All times in IST</p>
+            <p className="glass-chip ml-auto hidden items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium text-ink-soft sm:flex">
+              <Clock className="size-3.5" aria-hidden="true" /> All times in IST
+            </p>
           </div>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 lg:py-8">{children}</main>

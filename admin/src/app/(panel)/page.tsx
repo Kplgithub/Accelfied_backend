@@ -1,4 +1,4 @@
-import { ArrowRight, ShieldAlert } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Flag, Inbox, MessageSquareQuote, ShieldAlert, ShieldCheck, Store, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { TrendChart } from '@/components/trend-chart';
 import { Card, PageHeader } from '@/components/ui';
@@ -8,13 +8,13 @@ import { formatCount, formatCents } from '@/lib/format';
 import type { Permission } from '@/lib/permissions';
 import type { Analytics, Overview } from '@/lib/types';
 
-const WORK: Array<{ href: string; label: string; key: keyof Overview['queues']; permission: Permission; decision: boolean }> = [
-  { href: '/companies', label: 'Listings to approve', key: 'companies', permission: 'listings', decision: true },
-  { href: '/reviews', label: 'Reviews to publish', key: 'reviews', permission: 'reviews', decision: true },
-  { href: '/review-reports', label: 'Reported reviews', key: 'reports', permission: 'reviews', decision: true },
-  { href: '/claims', label: 'Ownership claims', key: 'claims', permission: 'claims', decision: true },
-  { href: '/verifications', label: 'Verified plan checks', key: 'verifications', permission: 'verifications', decision: true },
-  { href: '/leads', label: 'New client briefs', key: 'leads', permission: 'leads', decision: false },
+const WORK: Array<{ href: string; label: string; key: keyof Overview['queues']; permission: Permission; decision: boolean; icon: LucideIcon }> = [
+  { href: '/companies', label: 'Listings to approve', key: 'companies', permission: 'listings', decision: true, icon: Store },
+  { href: '/reviews', label: 'Reviews to publish', key: 'reviews', permission: 'reviews', decision: true, icon: MessageSquareQuote },
+  { href: '/review-reports', label: 'Reported reviews', key: 'reports', permission: 'reviews', decision: true, icon: Flag },
+  { href: '/claims', label: 'Ownership claims', key: 'claims', permission: 'claims', decision: true, icon: ShieldCheck },
+  { href: '/verifications', label: 'Verified plan checks', key: 'verifications', permission: 'verifications', decision: true, icon: BadgeCheck },
+  { href: '/leads', label: 'New client briefs', key: 'leads', permission: 'leads', decision: false, icon: Inbox },
 ];
 
 /** Dollars; rupees are added only for payments taken in rupees before everything moved to dollars. */
@@ -52,8 +52,11 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
               <Link
                 key={item.href}
                 href={item.href}
-                className="group rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] sm:p-5"
+                className="group rounded-[var(--radius-card)] glass-card p-4 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 sm:p-5"
               >
+                <span className={`mb-3 grid size-9 place-items-center rounded-xl text-white ${count ? 'bg-gradient-to-br from-[#e0554c] to-brand-strong' : 'bg-gradient-to-br from-accent to-ink'}`}>
+                  <item.icon className="size-4" aria-hidden="true" />
+                </span>
                 <p className="text-sm text-ink-soft">{item.label}</p>
                 <p className={`mt-1 font-display text-3xl font-semibold sm:text-4xl tabular-nums ${count ? 'text-brand' : 'text-ink'}`}>{formatCount(count)}</p>
                 <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent">

@@ -1,5 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Decision, type Choice } from '@/components/decision';
 import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
@@ -45,7 +46,11 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/compan
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <SerialNo n={serial(data.page, data.limit || 20, index)} />
-                    <h2 className="font-display text-xl font-semibold">{company.name}</h2>
+                    <h2 className="font-display text-xl font-semibold">
+                      <Link href={`/directory/${company._id}`} className="decoration-accent/40 underline-offset-4 hover:text-accent hover:underline">
+                        {company.name}
+                      </Link>
+                    </h2>
                     <Pill tone={company.status}>{TABS.find((tab) => tab.value === company.status)?.label}</Pill>
                     {company.verified && <Pill tone="approved">Verified</Pill>}
                   </div>
@@ -72,7 +77,15 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/compan
                       </a>
                     </Detail>
                     <Detail label="Services">{company.services.map((service) => `${service.name} ${service.percent}%`).join(', ')}</Detail>
-                    <Detail label="Contact email">{company.contact.email}</Detail>
+                    <Detail label="Contact email">
+                      {company.contact.email ? (
+                        <a href={`mailto:${company.contact.email}`} className="text-accent hover:underline">
+                          {company.contact.email}
+                        </a>
+                      ) : (
+                        '—'
+                      )}
+                    </Detail>
                     <Detail label="Reviews">{company.rating.count ? `${company.rating.average.toFixed(1)} from ${company.rating.count}` : 'None yet'}</Detail>
                   </dl>
                   <details className="mt-4 text-sm">

@@ -69,7 +69,11 @@ export default async function ReviewReportsPage({ searchParams }: PageProps<'/re
                         <Detail label="Reviewer">
                           {report.review.reviewer.name}, {report.review.reviewer.jobTitle} at {report.review.reviewer.companyName}
                         </Detail>
-                        <Detail label="Reviewer email">{report.review.reviewer.email}</Detail>
+                        <Detail label="Reviewer email">
+                          <a href={`mailto:${report.review.reviewer.email}`} className="text-accent hover:underline">
+                            {report.review.reviewer.email}
+                          </a>
+                        </Detail>
                       </dl>
                       <details className="mt-3 text-sm">
                         <summary className="cursor-pointer font-medium text-accent">Read the review</summary>

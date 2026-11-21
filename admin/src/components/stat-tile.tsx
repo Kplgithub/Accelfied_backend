@@ -18,7 +18,7 @@ export function StatTile({ label, value, href, active = false }: { label: string
     <Link
       href={href}
       aria-current={active ? 'true' : undefined}
-      className={`block rounded-[var(--radius-card)] border bg-surface p-5 shadow-[var(--shadow-card)] transition-colors hover:border-accent sm:p-6 ${active ? 'border-accent ring-2 ring-accent/20' : 'border-line'}`}
+      className={`glass-card block rounded-[var(--radius-card)] p-5 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent sm:p-6 ${active ? 'border-accent ring-2 ring-accent/20' : ''}`}
     >
       {body}
     </Link>

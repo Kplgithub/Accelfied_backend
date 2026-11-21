@@ -219,7 +219,7 @@ export default async function CompanyPage({ params }: PageProps<'/directory/[id]
 
 function Tile({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
+    <div className="rounded-[var(--radius-card)] glass-card p-4">
       <dt className="text-xs text-ink-faint">{label}</dt>
       <dd className="mt-1 text-sm font-semibold text-ink">{children}</dd>
     </div>

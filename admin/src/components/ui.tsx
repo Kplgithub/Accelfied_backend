@@ -1,3 +1,4 @@
+import { Inbox } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -5,7 +6,7 @@ export function PageHeader({ title, intro, action }: { title: string; intro?: Re
   return (
     <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">{title}</h1>
+        <h1 className="font-display text-3xl font-medium tracking-tight text-ink sm:text-4xl">{title}</h1>
         {intro && <p className="mt-1 max-w-2xl text-ink-soft">{intro}</p>}
       </div>
       {action}
@@ -15,7 +16,7 @@ export function PageHeader({ title, intro, action }: { title: string; intro?: Re
 
 export function Card({ children, className = '', flush = false }: { children: ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={`rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)] ${flush ? 'overflow-hidden' : 'p-5 sm:p-6'} ${className}`}>
+    <section className={`rounded-[var(--radius-card)] glass-card ${flush ? 'overflow-hidden' : 'p-5 sm:p-6'} ${className}`}>
       {children}
     </section>
   );
@@ -24,7 +25,7 @@ export function Card({ children, className = '', flush = false }: { children: Re
 /** Status filter for a queue; the active tab is the one in the URL. */
 export function StatusTabs({ base, current, tabs }: { base: string; current: string; tabs: Array<{ value: string; label: string }> }) {
   return (
-    <nav aria-label="Filter by status" className="mb-5 flex flex-wrap gap-2">
+    <nav aria-label="Filter by status" className="glass-chip mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-3xl p-1 shadow-[0_10px_30px_-20px_rgb(23_49_59/0.4)]">
       {tabs.map((tab) => {
         const active = tab.value === current;
         return (
@@ -32,8 +33,8 @@ export function StatusTabs({ base, current, tabs }: { base: string; current: str
             key={tab.value}
             href={`${base}?status=${tab.value}`}
             aria-current={active ? 'page' : undefined}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
-              active ? 'bg-ink text-white' : 'bg-surface text-ink-soft ring-1 ring-line hover:text-ink hover:ring-line-strong'
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+              active ? 'bg-gradient-to-br from-night-soft to-ink text-white shadow-[0_8px_18px_-8px_rgb(23_49_59/0.7)]' : 'text-ink-soft hover:bg-white/60 hover:text-ink'
             }`}
           >
             {tab.label}
@@ -124,7 +125,7 @@ export function Pagination({ href, page, totalPages, total, perPage }: { href: (
                 …
               </span>
             ) : item === current ? (
-              <span key={item} aria-current="page" className={`${PAGE_LINK} bg-ink text-white`}>
+              <span key={item} aria-current="page" className={`${PAGE_LINK} bg-gradient-to-br from-night-soft to-ink text-white shadow-[0_8px_18px_-8px_rgb(23_49_59/0.7)]`}>
                 {item}
               </span>
             ) : (
@@ -149,7 +150,14 @@ export function Pagination({ href, page, totalPages, total, perPage }: { href: (
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center text-ink-soft">{children}</div>;
+  return (
+    <div className="glass-card flex flex-col items-center rounded-[var(--radius-card)] px-6 py-14 text-center text-ink-soft">
+      <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-accent to-ink text-white shadow-[0_16px_30px_-14px_rgb(27_116_153/0.8)]">
+        <Inbox className="size-6" aria-hidden="true" />
+      </span>
+      {children}
+    </div>
+  );
 }
 
 const PILL: Record<string, string> = {
@@ -220,7 +228,7 @@ export function Chips({ base, name, current, options, keep }: { base: string; na
             key={option.value || 'all'}
             href={`${base}${query.size ? `?${query}` : ''}`}
             aria-current={active ? 'page' : undefined}
-            className={`rounded-full px-3 py-1 text-sm font-medium transition-colors ${active ? 'bg-ink text-white' : 'bg-surface text-ink-soft ring-1 ring-line hover:text-ink'}`}
+            className={`rounded-full px-3 py-1 text-sm font-medium transition-colors ${active ? 'bg-gradient-to-br from-night-soft to-ink text-white shadow-[0_8px_18px_-8px_rgb(23_49_59/0.7)]' : 'glass-chip text-ink-soft hover:text-ink'}`}
           >
             {option.label}
           </Link>
@@ -244,5 +252,15 @@ export function SearchBox({ action, defaultValue, placeholder, hidden = {} }: { 
       />
       <button className="h-10 shrink-0 rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-night-soft">Search</button>
     </form>
+  );
+}
+
+/** A company's name that opens its admin page. Falls back to plain text for removed companies. */
+export function CompanyLink({ company, fallback = 'Removed company', className = '' }: { company: { slug: string; name: string } | null | undefined; fallback?: string; className?: string }) {
+  if (!company?.slug) return <span className={className}>{company?.name ?? fallback}</span>;
+  return (
+    <Link href={`/directory/by-slug/${encodeURIComponent(company.slug)}`} className={`${className} decoration-accent/40 underline-offset-4 hover:text-accent hover:underline`}>
+      {company.name}
+    </Link>
   );
 }

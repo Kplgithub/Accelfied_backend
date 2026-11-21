@@ -46,7 +46,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
                 key={range.days}
                 href={`/analytics?days=${range.days}`}
                 aria-current={range.days === days ? 'page' : undefined}
-                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${range.days === days ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${range.days === days ? 'bg-gradient-to-br from-night-soft to-ink text-white shadow-[0_8px_18px_-8px_rgb(23_49_59/0.7)]' : 'text-ink-soft hover:text-ink'}`}
               >
                 {range.label}
               </Link>
@@ -57,7 +57,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
 
       <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         {shown.map((series) => (
-          <div key={series.key} className="rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
+          <div key={series.key} className="rounded-[var(--radius-card)] glass-card p-4">
             <dt className="text-sm text-ink-soft">{series.label}</dt>
             <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{series.unit === 'cents' ? formatCents(series.total, series.currency) : formatCount(series.total)}</dd>
           </div>

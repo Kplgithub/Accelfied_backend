@@ -120,7 +120,7 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
         </div>
 
         <aside className="space-y-5">
-          <div className="rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)]">
+          <div className="rounded-[var(--radius-card)] glass-card p-5">
             <p className="text-sm text-ink-soft">
               Status: <span className="font-semibold text-ink">{live ? 'Live on the site' : 'Draft'}</span>
             </p>
@@ -146,7 +146,7 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
               )}
             </div>
           </div>
-          <div className="space-y-4 rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)]">
+          <div className="space-y-4 rounded-[var(--radius-card)] glass-card p-5">
             <Field label="Cover image address" hint="A full https:// link to a wide image">
               <input name="coverUrl" type="url" defaultValue={post?.coverUrl} maxLength={500} className={inputClass} />
             </Field>
@@ -160,7 +160,7 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
               <input name="slug" defaultValue={post?.slug} maxLength={120} pattern="[a-z0-9]+(-[a-z0-9]+)*" className={inputClass} />
             </Field>
           </div>
-          <div className="space-y-4 rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)]">
+          <div className="space-y-4 rounded-[var(--radius-card)] glass-card p-5">
             <p className="text-sm font-medium text-ink">Search engines</p>
             <Field label="Title" hint="Up to 70 characters. Uses the post title if empty">
               <input name="seoTitle" defaultValue={post?.seoTitle} maxLength={70} className={inputClass} />

@@ -48,7 +48,7 @@ export function Sidebar({ groups, counts, footer }: { groups: Array<{ title: str
     >
       {groups.map((group) => (
         <div key={group.title}>
-          <p className="px-3 pb-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-paper/35 uppercase">{group.title}</p>
+          <p className="px-3 pb-1.5 text-[10.5px] font-bold tracking-[0.14em] text-paper/45 uppercase">{group.title}</p>
           <div className="space-y-0.5">
             {group.items.map((item) => (
               <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} count={item.count ? counts[item.count] : undefined} onNavigate={() => setOpen(false)} />
@@ -69,7 +69,7 @@ export function Sidebar({ groups, counts, footer }: { groups: Array<{ title: str
       </div>
       {open && <div className="fixed inset-0 z-40 bg-night/50 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)} aria-hidden="true" />}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-night text-paper transition-transform duration-300 ease-out lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-night/90 text-paper backdrop-blur-2xl transition-transform duration-300 ease-out lg:sticky lg:top-4 lg:z-auto lg:my-4 lg:ml-4 lg:h-[calc(100dvh-2rem)] lg:w-auto lg:translate-x-0 lg:rounded-[26px] lg:border lg:border-white/15 lg:shadow-[0_30px_60px_-30px_rgb(23_49_59/0.6)] ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -83,14 +83,16 @@ export function Sidebar({ groups, counts, footer }: { groups: Array<{ title: str
           {nav}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-night to-transparent transition-opacity ${more.above ? 'opacity-100' : 'opacity-0'}`}
+            className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-night/90 to-transparent transition-opacity ${more.above ? 'opacity-100' : 'opacity-0'}`}
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-night to-transparent transition-opacity ${more.below ? 'opacity-100' : 'opacity-0'}`}
+            className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-night/90 to-transparent transition-opacity ${more.below ? 'opacity-100' : 'opacity-0'}`}
           />
         </div>
-        <div className="shrink-0 border-t border-white/10 px-5 py-4">{footer}</div>
+        <div className="shrink-0 p-3">
+          <div className="rounded-2xl bg-white/8 px-3 py-3">{footer}</div>
+        </div>
       </aside>
     </>
   );

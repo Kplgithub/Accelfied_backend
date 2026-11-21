@@ -59,7 +59,7 @@ export function RangeNav({ base, days, keep = {} }: { base: string; days: number
             key={range.days}
             href={`${base}?${query}`}
             aria-current={range.days === days ? 'page' : undefined}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${range.days === days ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+            className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${range.days === days ? 'bg-gradient-to-br from-night-soft to-ink text-white shadow-[0_8px_18px_-8px_rgb(23_49_59/0.7)]' : 'text-ink-soft hover:text-ink'}`}
           >
             {range.label}
           </Link>
@@ -73,7 +73,7 @@ export function StatTiles({ items }: { items: Array<{ label: string; value: stri
   return (
     <dl className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
       {items.map((item) => (
-        <div key={item.label} className="rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
+        <div key={item.label} className="rounded-[var(--radius-card)] glass-card p-4">
           <dt className="text-sm text-ink-soft">{item.label}</dt>
           <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">{item.value}</dd>
           {item.note && <dd className="mt-0.5 text-xs text-ink-faint">{item.note}</dd>}
