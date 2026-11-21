@@ -29,6 +29,7 @@ export async function setupApp(
     brevoFetch?: typeof fetch;
     resolveMx?: ServiceOptions['resolveMx'];
     supportEmail?: string;
+    uploadsDir?: string;
   } = {},
 ): Promise<{ app: FastifyInstance; services: Services }> {
   const uri = process.env.MONGO_URI_TEST ?? 'mongodb://127.0.0.1:27017/accelfied_test?directConnection=true';
@@ -63,7 +64,7 @@ export async function setupApp(
   });
   await services.categories.seed();
   resetUsers();
-  const app = await buildApp(env, services, { rateLimit: options.rateLimit ?? false });
+  const app = await buildApp(env, services, { rateLimit: options.rateLimit ?? false, uploadsDir: options.uploadsDir });
   return { app, services };
 }
 
