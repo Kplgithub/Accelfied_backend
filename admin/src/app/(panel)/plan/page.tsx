@@ -62,11 +62,13 @@ export default async function PlanPage() {
                 </p>
               </div>
             ))}
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <p className="text-xs text-ink-faint">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="min-w-0 flex-1 text-xs text-ink-faint">
                 All prices include 18% GST and are charged in US dollars. Existing subscriptions keep their current price; new checkouts use the updated price.
               </p>
-              <Submit label="Save prices" pending="Saving…" />
+              <Submit pendingText="Saving…" className="shrink-0 whitespace-nowrap">
+                Save prices
+              </Submit>
             </div>
           </ActionForm>
         </Card>
