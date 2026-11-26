@@ -6,6 +6,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import mongoose from 'mongoose';
 import type { Env } from './config/env.js';
+import { isTrustedBuildRead } from './lib/build-key.js';
 import { Cache } from './lib/cache.js';
 import { HttpError } from './lib/errors.js';
 import { LogMailer, type Mailer } from './lib/mailer.js';
@@ -268,6 +269,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       timeWindow: '1 minute',
       // A Redis outage must not take the API down with it.
       skipOnError: true,
+      // The website's own build reads (sent with the shared revalidate secret) are not counted.
+      allowList: (request) => isTrustedBuildRead(env.WEBSITE_REVALIDATE_SECRET, request),
       ...(services.cache.client ? { redis: services.cache.client, nameSpace: 'rl:' } : {}),
     });
   }
