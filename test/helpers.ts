@@ -30,6 +30,7 @@ export async function setupApp(
     resolveMx?: ServiceOptions['resolveMx'];
     supportEmail?: string;
     uploadsDir?: string;
+    revalidateSecret?: string;
   } = {},
 ): Promise<{ app: FastifyInstance; services: Services }> {
   const uri = process.env.MONGO_URI_TEST ?? 'mongodb://127.0.0.1:27017/accelfied_test?directConnection=true';
@@ -39,6 +40,7 @@ export async function setupApp(
     MONGO_URI: uri,
     ADMIN_API_KEY: ADMIN_KEY,
     IP_HASH_SALT: 'test-salt-0123456789',
+    ...(options.revalidateSecret ? { WEBSITE_REVALIDATE_SECRET: options.revalidateSecret } : {}),
   });
   await mongoose.connect(uri);
   await mongoose.connection.dropDatabase();
