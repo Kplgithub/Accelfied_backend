@@ -36,3 +36,12 @@ export const verificationBody = z.object({
   address: z.string().trim().min(10).max(500),
 });
 export type VerificationBody = z.infer<typeof verificationBody>;
+
+const planCents = z.number().int().min(100, 'Price must be at least $1').max(10_000_000);
+
+export const planPricesBody = z.object({
+  'verified-monthly': planCents,
+  'verified-yearly': planCents,
+  'sponsor-monthly': planCents,
+});
+export type PlanPricesBody = z.infer<typeof planPricesBody>;

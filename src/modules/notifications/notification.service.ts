@@ -1,5 +1,5 @@
 import type { Mailer } from '../../lib/mailer.js';
-import type { EmailContent } from './email-layout.js';
+import { renderEmail, type EmailContent } from './email-layout.js';
 import { renderPlainEmail } from './plain-email.js';
 
 interface Person {
@@ -35,6 +35,11 @@ export class NotificationService {
   /** Account emails use the plain layout so inboxes treat them as personal mail, not promotions. */
   private send(message: EmailContent): void {
     this.mailer.send(renderPlainEmail(message)).catch(() => undefined);
+  }
+
+  /** Branded card layout for review announcements. */
+  private sendBranded(message: EmailContent): void {
+    this.mailer.send(renderEmail(message)).catch(() => undefined);
   }
 
   passwordReset(user: Person, token: string): void {
@@ -116,22 +121,27 @@ export class NotificationService {
   }
 
   reviewPublished(reviewer: Person, companyName: string, slug: string): void {
-    this.send({
+    this.sendBranded({
       to: reviewer.email,
       subject: `Your review of ${companyName} is live`,
       heading: 'Thank you, your review is published',
-      paragraphs: [hello(reviewer), `Our team checked your review of ${companyName} and it is now on their profile. It will help the next client choose well.`],
+      paragraphs: [
+        hello(reviewer),
+        `Our team checked your review of ${companyName} and it is now live on their profile. It will help future clients choose with confidence.`,
+      ],
       button: { label: 'See your review', url: this.link(`/profile/${slug}#reviews`) },
     });
   }
 
   newReviewForCompany(owner: Person, companyName: string, rating: number, projectTitle: string): void {
-    this.send({
+    this.sendBranded({
       to: owner.email,
       subject: `New ${rating.toFixed(1)} star review for ${companyName}`,
       heading: 'You have a new client review',
-      paragraphs: [hello(owner), `A client review of ${companyName} for "${projectTitle}" is now live on your profile, rated ${rating.toFixed(1)} out of 5.`],
+      paragraphs: [hello(owner), `A new client review for ${companyName} has been verified and published on your profile.`],
+      quote: `Project: ${projectTitle}\nRating: ${rating.toFixed(1)} / 5`,
       button: { label: 'See your reviews', url: this.link('/dashboard/company/reviews') },
+      footnote: 'You can feature this review on your profile from your company dashboard.',
     });
   }
 

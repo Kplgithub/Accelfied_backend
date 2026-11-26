@@ -153,6 +153,24 @@ export async function saveSiteSettings(_prev: ActionState, form: FormData): Prom
   return run('settings', (admin) => adminSend('PUT', '/settings/site', body, admin.email));
 }
 
+function centsOf(form: FormData, key: string): number | null {
+  const num = Number(text(form, key, 20));
+  if (!Number.isFinite(num) || num < 1 || num > 100_000) return null;
+  return Math.round(num * 100);
+}
+
+export async function savePlanPrices(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const verifiedMonthly = centsOf(form, 'verified-monthly');
+  const verifiedYearly = centsOf(form, 'verified-yearly');
+  const sponsorMonthly = centsOf(form, 'sponsor-monthly');
+  if (verifiedMonthly === null || verifiedYearly === null || sponsorMonthly === null) {
+    return { error: 'Enter a valid USD price of at least $1 for each plan.' };
+  }
+  return run('payments', (admin) =>
+    adminSend('PUT', '/settings/billing', { 'verified-monthly': verifiedMonthly, 'verified-yearly': verifiedYearly, 'sponsor-monthly': sponsorMonthly }, admin.email),
+  );
+}
+
 function slugify(value: string): string {
   return value
     .toLowerCase()

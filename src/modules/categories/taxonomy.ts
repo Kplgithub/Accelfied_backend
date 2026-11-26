@@ -73,6 +73,8 @@ export const TAXONOMY: TaxonomyGroup[] = [
       { slug: 'staffing', name: 'Staffing & Recruitment', description: 'Hiring support and talent sourcing.' },
       { slug: 'translation', name: 'Translation', description: 'Localization and translation services.' },
       { slug: 'legal', name: 'Legal Services', description: 'Corporate, IP and contract counsel.' },
+      { slug: 'real-estate-services', name: 'Real Estate Services', description: 'Property consulting, brokerage, development and management.' },
+      { slug: 'other-services', name: 'Other Services', description: 'Specialized business and professional services.' },
     ],
   },
   {

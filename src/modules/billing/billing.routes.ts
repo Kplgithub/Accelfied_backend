@@ -9,8 +9,13 @@ import type { BillingService } from './billing.service.js';
 export const billingRoutes: FastifyPluginAsyncZod<{ billing: BillingService; auth: AuthService }> = async (app, { billing, auth }) => {
   const signedIn = requireAuth(auth);
   const userId = (request: Parameters<typeof currentAuth>[0]) => currentAuth(request).user.id;
-  app.addHook('onSend', async (_request, reply) => {
-    reply.header('cache-control', 'private, no-store');
+  app.addHook('onSend', async (request, reply) => {
+    if (request.url.includes('/me/')) reply.header('cache-control', 'private, no-store');
+  });
+
+  app.get('/billing/plans', async (_request, reply) => {
+    reply.header('cache-control', 'public, max-age=60, stale-while-revalidate=300');
+    return { plans: await billing.publicPlans() };
   });
 
   app.get('/me/billing', { onRequest: signedIn }, async (request) => billing.overview(userId(request)));

@@ -91,12 +91,30 @@ export const VERIFIED_PLAN = {
 };
 
 export type PlanDto = { name: string; taxable: number; gst: number; total: number; gstRate: number; currency: string; interval: Interval };
-export const planDto = (key: PlanKey = 'verified-monthly', currency: Currency = DEFAULT_CURRENCY): PlanDto => {
+export const planDto = (key: PlanKey = 'verified-monthly', currency: Currency = DEFAULT_CURRENCY, totalOverride?: number): PlanDto => {
   const plan = PLANS[key];
-  const total = plan.totals[currency];
+  const total = totalOverride ?? plan.totals[currency];
   const taxable = Math.round(total / (1 + GST_RATE));
   return { name: plan.name, taxable, gst: total - taxable, total, gstRate: GST_RATE, currency, interval: plan.interval };
 };
+
+const PLAN_PRICES_KEY = 'billing.planPrices';
+
+function formatUsdLabel(cents: number): string {
+  const dollars = cents / 100;
+  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+}
+
+function planWithUsdPrice(key: PlanKey, usdCents: number): PlanDef {
+  const base = PLANS[key];
+  if (usdCents === base.totals.USD) return base;
+  const suffix = key === 'verified-yearly' ? 'a year, GST included' : key === 'sponsor-monthly' ? 'a month per directory page, GST included' : 'a month, GST included';
+  return {
+    ...base,
+    totals: { ...base.totals, USD: usdCents },
+    description: { ...base.description, USD: `${formatUsdLabel(usdCents)} ${suffix}` },
+  };
+}
 
 const verifiedPlanKey = (interval: Interval | undefined): PlanKey => (interval === 'yearly' ? 'verified-yearly' : 'verified-monthly');
 const planOf = (subscription: Pick<Subscription, 'product' | 'interval'>): PlanDef =>
@@ -172,12 +190,47 @@ export class BillingService {
     return this.mode === 'test';
   }
 
+  /** Current USD prices (in cents) for each plan, with hardcoded defaults as fallback. */
+  async planPrices(): Promise<Record<PlanKey, number>> {
+    const row = await SettingModel.findById(PLAN_PRICES_KEY).lean<{ value?: Partial<Record<PlanKey, number>> }>();
+    const saved = row?.value ?? {};
+    const valid = (key: PlanKey) => {
+      const value = saved[key];
+      return typeof value === 'number' && Number.isInteger(value) && value >= 100 ? value : PLANS[key].totals[DEFAULT_CURRENCY];
+    };
+    return {
+      'verified-monthly': valid('verified-monthly'),
+      'verified-yearly': valid('verified-yearly'),
+      'sponsor-monthly': valid('sponsor-monthly'),
+    };
+  }
+
+  async savePlanPrices(prices: Record<PlanKey, number>): Promise<void> {
+    await SettingModel.updateOne({ _id: PLAN_PRICES_KEY }, { $set: { value: prices } }, { upsert: true });
+  }
+
+  async planFor(key: PlanKey, currency: Currency = DEFAULT_CURRENCY): Promise<PlanDto> {
+    const prices = await this.planPrices();
+    return planDto(key, currency, currency === DEFAULT_CURRENCY ? prices[key] : undefined);
+  }
+
+  async publicPlans(): Promise<Record<PlanKey, PlanDto>> {
+    const prices = await this.planPrices();
+    return {
+      'verified-monthly': planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
+      'verified-yearly': planDto('verified-yearly', DEFAULT_CURRENCY, prices['verified-yearly']),
+      'sponsor-monthly': planDto('sponsor-monthly', DEFAULT_CURRENCY, prices['sponsor-monthly']),
+    };
+  }
+
   /** What the admin sees on the plan settings page. Secrets are never returned. */
   async settingsForAdmin() {
     const keys = Object.keys(PLANS) as PlanKey[];
-    const settingIds = keys.map((key) => planSetting(PLANS[key], DEFAULT_CURRENCY, this.testMode));
+    const prices = await this.planPrices();
+    const settingIds = keys.map((key) => planSetting(planWithUsdPrice(key, prices[key]), DEFAULT_CURRENCY, this.testMode));
     const stored = await SettingModel.find({ _id: { $in: settingIds } }).lean<Array<{ _id: string; value?: string }>>();
-    const storedId = (key: PlanKey, currency: Currency = DEFAULT_CURRENCY) => stored.find((row) => row._id === planSetting(PLANS[key], currency, this.testMode))?.value ?? '';
+    const storedId = (key: PlanKey, currency: Currency = DEFAULT_CURRENCY) =>
+      stored.find((row) => row._id === planSetting(planWithUsdPrice(key, prices[key]), currency, this.testMode))?.value ?? '';
     const keyId = this.razorpay?.config.keyId ?? '';
     return {
       enabled: this.enabled,
@@ -185,12 +238,12 @@ export class BillingService {
       keyId: keyId ? `${keyId.slice(0, 12)}…` : '',
       webhookConfigured: Boolean(this.razorpay?.config.webhookSecret),
       planId: this.planId ?? storedId('verified-monthly'),
-      plan: planDto(),
+      plan: planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
       // Only the dollar plans: nothing new is charged in rupees.
       plans: keys.map((key) => ({
         key,
         product: PLANS[key].product,
-        ...planDto(key, DEFAULT_CURRENCY),
+        ...planDto(key, DEFAULT_CURRENCY, prices[key]),
         planId: key === 'verified-monthly' && this.planId ? this.planId : storedId(key, DEFAULT_CURRENCY),
       })),
       seller: this.seller,
@@ -198,7 +251,7 @@ export class BillingService {
   }
 
   async overview(userId: string): Promise<BillingDto> {
-    const company = await this.ownedCompany(userId, false);
+    const [company, prices] = await Promise.all([this.ownedCompany(userId, false), this.planPrices()]);
     const [subscription, verification, invoices] = company
       ? await Promise.all([
           this.latestSubscription(company._id),
@@ -219,8 +272,11 @@ export class BillingService {
     return {
       enabled: this.enabled,
       keyId: this.razorpay?.config.keyId ?? null,
-      plan: planDto(),
-      plans: { monthly: planDto('verified-monthly'), yearly: planDto('verified-yearly') },
+      plan: planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
+      plans: {
+        monthly: planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
+        yearly: planDto('verified-yearly', DEFAULT_CURRENCY, prices['verified-yearly']),
+      },
       company: company ? { id: company._id.toString(), name: company.name, status: company.status, verified: company.verified } : null,
       subscription: current
         ? {
@@ -281,7 +337,8 @@ export class BillingService {
     page?: { pageKey: string; pageLabel: string },
   ): Promise<{ subscriptionId: string; keyId: string }> {
     const razorpay = this.requireRazorpay();
-    const plan = PLANS[key];
+    const prices = await this.planPrices();
+    const plan = planWithUsdPrice(key, prices[key]);
     const notes: Record<string, string> = { companyId: companyId.toString(), userId, plan: key, currency, ...(page ? { page: page.pageKey } : {}) };
     const subscription = await razorpay.createSubscription(await this.ensurePlan(plan, currency), TOTAL_COUNT[plan.interval], notes);
     await SubscriptionModel.create({

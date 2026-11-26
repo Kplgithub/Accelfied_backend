@@ -91,8 +91,8 @@ export class SponsorshipService {
 
   /** Every page the company can sponsor, with free places and its own sponsorships. */
   async overview(userId: string): Promise<SponsorshipsDto> {
-    const company = await this.ownedCompany(userId);
-    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan: planDto('sponsor-monthly'), maxPerPage: MAX_SPONSORS_PER_PAGE };
+    const [company, plan] = await Promise.all([this.ownedCompany(userId), this.billing.planFor('sponsor-monthly')]);
+    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan, maxPerPage: MAX_SPONSORS_PER_PAGE };
     if (!company) return { ...base, company: null, options: [] };
 
     const pages = pagesFor(company);

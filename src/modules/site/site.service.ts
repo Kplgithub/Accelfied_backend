@@ -87,6 +87,10 @@ export class SiteService {
     this.website.revalidate(['site']);
   }
 
+  revalidate(): void {
+    this.website.revalidate(['site']);
+  }
+
   /** Featured companies that are live, in the order the admin chose. */
   featured(): Promise<CompanySummaryDto[]> {
     return this.cache.wrap('site:featured', 300, async () => {

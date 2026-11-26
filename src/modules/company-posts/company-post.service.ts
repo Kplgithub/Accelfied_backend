@@ -4,6 +4,7 @@ import { toPage, type Page } from '../../lib/request.js';
 import { InvoiceModel, VerificationModel, type Verification } from '../billing/billing.model.js';
 import { CURRENCIES, DEFAULT_CURRENCY, type Currency, type Seller } from '../billing/billing.service.js';
 import { modeOfKey, nextInvoiceNumber, type PaymentMode } from '../billing/payment-mode.js';
+import { BlogPostModel } from '../blog/blog.model.js';
 import type { BlogService } from '../blog/blog.service.js';
 import { CompanyModel } from '../companies/company.model.js';
 import type { CompanyService } from '../companies/company.service.js';
@@ -117,11 +118,44 @@ export class CompanyPostService {
     return { id: post._id.toString() };
   }
 
-  /** Drafts and sent-back posts can change. A paid post waiting for review stays as it was sent. */
+  /** Drafts, sent-back posts and published posts can change. A paid post waiting for review stays as it was sent. */
   async update(userId: string, id: string, body: CompanyPostBody): Promise<void> {
     const company = await this.requireCompany(userId);
-    const result = await CompanyPostModel.updateOne({ _id: this.objectId(id), companyId: company._id, status: { $in: ['draft', 'rejected'] } }, { $set: clean(body) });
-    if (result.matchedCount === 0) await this.explainLocked(company, id);
+    const cleaned = clean(body);
+    const current = await CompanyPostModel.findOneAndUpdate(
+      { _id: this.objectId(id), companyId: company._id, status: { $in: ['draft', 'rejected', 'published'] } },
+      { $set: cleaned },
+      { returnDocument: 'before' },
+    ).lean<CompanyPost>();
+    if (!current) {
+      await this.explainLocked(company, id);
+      return;
+    }
+    if (current.status === 'published' && current.blogPostId) {
+      const existing = await BlogPostModel.findById(current.blogPostId, { seoTitle: 1, seoDescription: 1 }).lean<{
+        seoTitle?: string;
+        seoDescription?: string;
+      }>();
+      await this.blog.update(
+        current.blogPostId.toString(),
+        {
+          title: cleaned.title,
+          slug: '',
+          excerpt: cleaned.excerpt,
+          body: cleaned.body,
+          coverUrl: cleaned.coverUrl,
+          kind: 'company-feature',
+          companySlug: company.slug,
+          interviewee: { name: '', role: '' },
+          tags: cleaned.tags,
+          authorName: company.name,
+          seoTitle: existing?.seoTitle ?? '',
+          seoDescription: existing?.seoDescription ?? '',
+          status: 'published',
+        },
+        company.name,
+      );
+    }
   }
 
   async remove(userId: string, id: string): Promise<void> {

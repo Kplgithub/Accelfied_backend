@@ -6,7 +6,7 @@ import { deletePost, savePost } from '@/app/console-actions';
 import type { BlogPostAdmin, PostKind } from '@/lib/types';
 import { CompanyPicker, type PickedCompany } from './company-picker';
 import { ActionForm, Field, inputClass, Submit } from './form';
-import { Markdown } from './markdown';
+import { MarkdownEditor } from './markdown-editor';
 
 const KINDS: Array<{ value: PostKind; label: string; hint: string }> = [
   { value: 'article', label: 'Article', hint: 'Guides and news by our team' },
@@ -19,7 +19,6 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
   const [kind, setKind] = useState<PostKind>(post?.kind ?? 'article');
   const [company, setCompany] = useState<PickedCompany | null>(post?.company ?? null);
   const [body, setBody] = useState(post?.body ?? '');
-  const [tab, setTab] = useState<'write' | 'preview'>('write');
   const live = post?.status === 'published';
   const needsCompany = kind !== 'article';
 
@@ -82,39 +81,10 @@ export function PostEditor({ post }: { post?: BlogPostAdmin }) {
           </Field>
 
           <div>
-            <div className="flex items-end justify-between">
-              <span className="text-sm font-medium text-ink">Post</span>
-              <div role="tablist" className="flex rounded-full bg-paper-deep p-0.5 text-sm">
-                {(['write', 'preview'] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === value}
-                    onClick={() => setTab(value)}
-                    className={`rounded-full px-3 py-1 font-medium capitalize ${tab === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft'}`}
-                  >
-                    {value}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <textarea
-              name="body"
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              rows={22}
-              maxLength={60_000}
-              aria-label="Post"
-              className={`${inputClass} font-mono text-[13px] leading-6 ${tab === 'write' ? '' : 'hidden'}`}
-            />
-            {tab === 'preview' && (
-              <div className="mt-1 min-h-96 rounded-xl border border-line bg-surface px-6 py-5">
-                {body.trim() ? <Markdown source={body} className="prose-post" /> : <p className="text-sm text-ink-faint">Nothing written yet.</p>}
-              </div>
-            )}
+            <span className="mb-1.5 block text-sm font-medium text-ink">Post</span>
+            <MarkdownEditor name="body" value={body} onChange={setBody} rows={22} maxLength={60_000} />
             <p className="mt-1 text-xs text-ink-faint">
-              ## Heading, ### Small heading, **bold**, *italic*, [link text](https://…), - list item, &gt; quote. About {Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 200))} min read.
+              Use the toolbar or shortcuts (Ctrl+B bold, Ctrl+I italic, Ctrl+K link). About {Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 200))} min read.
             </p>
           </div>
         </div>

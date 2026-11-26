@@ -1,11 +1,13 @@
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { ActionForm, Field, inputClass, Submit } from '@/components/form';
 import { Card, Detail, PageHeader, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatCents, formatDateTime, profileUrl } from '@/lib/format';
 import type { ActiveSponsorship, BillingSettings } from '@/lib/types';
+import { savePlanPrices } from '../../console-actions';
 
 export const metadata: Metadata = { title: 'Plan and Razorpay' };
 
@@ -31,28 +33,42 @@ export default async function PlanPage() {
       <div className="grid grid-cols-1 max-w-5xl gap-6 lg:grid-cols-2">
         <Card>
           <h2 className="font-display text-lg font-semibold">Prices</h2>
-          <ul className="mt-4 divide-y divide-line">
+          <ActionForm action={savePlanPrices} className="mt-4 space-y-4">
             {settings.plans.map((plan) => (
-              <li key={`${plan.key}-${plan.currency}`} className="py-3 first:pt-0 last:pb-0">
-                <p className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium text-ink">
-                    {PLAN_LABEL[plan.key]}
+              <div key={`${plan.key}-${plan.currency}`} className="border-b border-line pb-4 last:border-b-0 last:pb-0">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <Field label={`${PLAN_LABEL[plan.key]} (USD)`}>
+                      <input
+                        type="number"
+                        name={plan.key}
+                        min={1}
+                        max={100000}
+                        step="0.01"
+                        required
+                        defaultValue={(plan.total / 100).toString()}
+                        className={inputClass}
+                      />
+                    </Field>
+                  </div>
+                  <span className="pb-2.5 text-sm font-semibold text-ink">
+                    {formatCents(plan.total, plan.currency)}{' '}
+                    <span className="text-xs font-normal text-ink-faint">/ {plan.interval === 'yearly' ? 'year' : 'month'}</span>
                   </span>
-                  <span className="font-semibold">
-                    {formatCents(plan.total, plan.currency)} <span className="text-xs font-normal text-ink-faint">/ {plan.interval === 'yearly' ? 'year' : 'month'}</span>
-                  </span>
-                </p>
-                <p className="mt-0.5 text-xs text-ink-faint">
+                </div>
+                <p className="mt-1.5 text-xs text-ink-faint">
                   {formatCents(plan.taxable, plan.currency)} before GST + {formatCents(plan.gst, plan.currency)} GST {Math.round(plan.gstRate * 100)}%
                   {plan.planId ? ` · Razorpay plan ${plan.planId}` : ' · Razorpay plan made with the first payment'}
                 </p>
-              </li>
+              </div>
             ))}
-          </ul>
-          <p className="mt-4 text-xs text-ink-faint">
-            All prices include GST. Everything is charged in US dollars, by card. That needs International Payments switched on in your Razorpay dashboard. Prices are set in the API code
-            so every invoice matches. Ask a developer to change them.
-          </p>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-ink-faint">
+                All prices include 18% GST and are charged in US dollars. Existing subscriptions keep their current price; new checkouts use the updated price.
+              </p>
+              <Submit label="Save prices" pending="Saving…" />
+            </div>
+          </ActionForm>
         </Card>
 
         <Card>
