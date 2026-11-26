@@ -63,6 +63,11 @@ describe('company name suggestions', () => {
     expect(items.map((item) => item.name).sort()).toEqual(['Blue Ocean Labs', 'Deep Ocean Media']);
   });
 
+  it('returns related suggestions even when the company name is misspelled', async () => {
+    const items = await suggest('zest infotch');
+    expect(items).toEqual([expect.objectContaining({ name: 'Zest Infotech' })]);
+  });
+
   it('respects the limit and ignores empty or odd input', async () => {
     expect(await suggest('blue', 2)).toHaveLength(2);
     expect(await suggest('   ')).toEqual([]);

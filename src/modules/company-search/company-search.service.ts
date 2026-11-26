@@ -32,8 +32,56 @@ export interface CompanySuggestion {
 
 const PROJECTION = { slug: 1, name: 1, logoUrl: 1, verified: 1, headquarters: 1, 'rating.average': 1, 'rating.count': 1, rankScore: 1 } as const;
 const PREFIX_SCAN = 40;
+const FUZZY_SCAN = 200;
 const CACHE_TTL_SECONDS = 120;
 const MAX_QUERY = 60;
+
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i += 1) {
+    const curr = [i];
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
+    }
+    prev = curr;
+  }
+  return prev[n]!;
+}
+
+function fuzzyScore(query: string, name: string): number {
+  const q = query.toLowerCase();
+  const target = name.toLowerCase();
+  let best = editDistance(q, target);
+  if (target.length > q.length) {
+    best = Math.min(best, editDistance(q, target.slice(0, q.length)));
+  }
+  const qWords = q.split(/\s+/).filter(Boolean);
+  const tWords = target.split(/\s+/).filter(Boolean);
+  for (const qw of qWords) {
+    if (qw.length < 3) continue;
+    for (const tw of tWords) {
+      best = Math.min(best, editDistance(qw, tw));
+      if (tw.length > qw.length) best = Math.min(best, editDistance(qw, tw.slice(0, qw.length)));
+    }
+  }
+  return best;
+}
+
+function bigramRegex(cleanQ: string): RegExp | null {
+  const compact = cleanQ.replace(/\s+/g, '');
+  if (compact.length < 3) return null;
+  const chunks: string[] = [];
+  for (let i = 0; i < compact.length - 1 && chunks.length < 6; i += 1) {
+    const pair = compact.slice(i, i + 2).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!chunks.includes(pair)) chunks.push(pair);
+  }
+  return chunks.length ? new RegExp(chunks.join('|'), 'i') : null;
+}
 
 interface Row {
   _id: unknown;
@@ -102,7 +150,41 @@ export class CompanySearchService {
         .lean<Row[]>();
       for (const row of text) {
         if (results.length >= limit) break;
-        if (!seen.has(String(row._id))) results.push(row);
+        if (!seen.has(String(row._id))) {
+          seen.add(String(row._id));
+          results.push(row);
+        }
+      }
+    }
+
+    // Typo-tolerant fallback when exact prefix and whole-word search leave room.
+    const cleanQ = q.replace(/[^a-z0-9 ]/gi, '').trim();
+    if (results.length < limit && cleanQ.length >= 3) {
+      const seen = new Set(results.map((row) => String(row._id)));
+      const pattern = bigramRegex(cleanQ);
+      if (pattern) {
+        const candidates = await CompanyModel.find(
+          { status: 'published', _id: { $nin: [...seen] }, name: pattern },
+          PROJECTION,
+        )
+          .sort({ verified: -1, rankScore: -1 })
+          .limit(FUZZY_SCAN)
+          .lean<Row[]>();
+        const maxDist = cleanQ.length <= 4 ? 1 : cleanQ.length <= 8 ? 2 : 3;
+        const scored = candidates
+          .map((row) => ({ row, dist: fuzzyScore(cleanQ, row.name) }))
+          .filter((item) => item.dist <= maxDist)
+          .sort(
+            (a, b) =>
+              a.dist - b.dist ||
+              Number(b.row.verified === true) - Number(a.row.verified === true) ||
+              (b.row.rankScore ?? 0) - (a.row.rankScore ?? 0) ||
+              a.row.name.localeCompare(b.row.name),
+          );
+        for (const { row } of scored) {
+          if (results.length >= limit) break;
+          results.push(row);
+        }
       }
     }
     return results.map(toSuggestion);
