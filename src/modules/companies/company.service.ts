@@ -3,6 +3,7 @@ import type { QueryFilter, SortOrder, Types } from 'mongoose';
 import type { Cache } from '../../lib/cache.js';
 import type { WebsiteNotifier } from '../../lib/website.js';
 import { conflict, HttpError, notFound } from '../../lib/errors.js';
+import { bigramRegex, fuzzyScore } from '../company-search/company-search.service.js';
 import { escapeRegex, slugify, toPage, type Page } from '../../lib/request.js';
 import type { CategoryService } from '../categories/category.service.js';
 import { BUDGET_UPPER_BOUND } from '../shared/constants.js';
@@ -61,6 +62,24 @@ export class CompanyService {
         CompanyModel.find(filter, projection).sort(sort).skip(skip).limit(query.limit).lean<Company[]>(),
         CompanyModel.countDocuments(filter),
       ]);
+      if (total === 0 && query.q && query.page === 1) {
+        const cleanQ = query.q.replace(/[^a-z0-9 ]/gi, '').trim();
+        const pattern = cleanQ.length >= 3 ? bigramRegex(cleanQ) : null;
+        if (pattern) {
+          const { $text: _text, ...baseFilter } = filter;
+          const candidates = await CompanyModel.find({ ...baseFilter, name: pattern }, SUMMARY_PROJECTION)
+            .sort({ verified: -1, rankScore: -1 })
+            .limit(200)
+            .lean<Company[]>();
+          const maxDist = cleanQ.length <= 4 ? 1 : cleanQ.length <= 8 ? 2 : 3;
+          const matched = candidates
+            .map((row) => ({ row, dist: fuzzyScore(cleanQ, row.name) }))
+            .filter((item) => item.dist <= maxDist)
+            .sort((a, b) => a.dist - b.dist || Number(b.row.verified === true) - Number(a.row.verified === true) || (b.row.rankScore ?? 0) - (a.row.rankScore ?? 0))
+            .map((item) => item.row);
+          if (matched.length) return toPage(matched.slice(0, query.limit).map(toSummary), matched.length, 1, query.limit);
+        }
+      }
       return toPage(rows.map(toSummary), total, query.page, query.limit);
     });
   }

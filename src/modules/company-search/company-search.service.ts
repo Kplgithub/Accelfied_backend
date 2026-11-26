@@ -53,7 +53,7 @@ function editDistance(a: string, b: string): number {
   return prev[n]!;
 }
 
-function fuzzyScore(query: string, name: string): number {
+export function fuzzyScore(query: string, name: string): number {
   const q = query.toLowerCase();
   const target = name.toLowerCase();
   let best = editDistance(q, target);
@@ -72,7 +72,7 @@ function fuzzyScore(query: string, name: string): number {
   return best;
 }
 
-function bigramRegex(cleanQ: string): RegExp | null {
+export function bigramRegex(cleanQ: string): RegExp | null {
   const compact = cleanQ.replace(/\s+/g, '');
   if (compact.length < 3) return null;
   const chunks: string[] = [];
