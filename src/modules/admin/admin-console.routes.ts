@@ -16,6 +16,7 @@ import type { CategoryService } from '../categories/category.service.js';
 import { REPORT_STATUSES } from '../reviews/review-report.model.js';
 import type { ReviewReportService } from '../reviews/review-report.service.js';
 import { siteSettingsBody, type SiteService } from '../site/site.service.js';
+import type { JourneyService } from '../journey/journey.service.js';
 
 interface ConsoleDeps {
   console: AdminConsoleService;
@@ -26,6 +27,7 @@ interface ConsoleDeps {
   site: SiteService;
   categories: CategoryService;
   billing: BillingService;
+  journey?: JourneyService;
 }
 
 const slug = z.string().trim().toLowerCase().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and dashes');
@@ -52,7 +54,10 @@ const isoDate = z
   .optional();
 
 /** Team, people, companies, blog, charts and reports for the admin panel. */
-export const adminConsoleRoutes: FastifyPluginAsyncZod<ConsoleDeps> = async (app, { console: admin, team, blog, auth, reports, site, categories, billing }) => {
+export const adminConsoleRoutes: FastifyPluginAsyncZod<ConsoleDeps> = async (app, { console: admin, team, blog, auth, reports, site, categories, billing, journey }) => {
+  app.get('/journey', { schema: { querystring: z.object({ days: z.coerce.number().int().min(1).max(365).default(30) }) } }, async (request) =>
+    journey ? journey.summary(request.query.days) : null,
+  );
   // ---- Review reports ----
   app.get('/review-reports', { schema: { querystring: z.object({ status: z.enum(REPORT_STATUSES).default('open'), ...paging }) } }, async (request) =>
     reports.list(request.query.status, request.query.page, request.query.limit),

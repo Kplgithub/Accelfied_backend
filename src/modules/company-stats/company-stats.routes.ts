@@ -4,6 +4,8 @@ import { notFound } from '../../lib/errors.js';
 import { currentAuth, requireAuth } from '../auth/auth.guard.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { CompanyService } from '../companies/company.service.js';
+import { JOURNEY_FLOWS, JOURNEY_SOURCES } from '../journey/journey.model.js';
+import type { JourneyService } from '../journey/journey.service.js';
 import type { CompanyStatsService } from './company-stats.service.js';
 
 const slug = z.string().trim().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -17,12 +19,27 @@ const trackEvent = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('view'), slug, from: page.optional() }),
   z.object({ type: z.literal('website'), slug }),
+  z.object({
+    type: z.literal('journey'),
+    visitorId: z.string().trim().min(6).max(80),
+    source: z.enum(JOURNEY_SOURCES),
+    flow: z.enum(JOURNEY_FLOWS),
+    step: z.string().trim().min(1).max(60),
+    stepOrder: z.number().int().min(1).max(50),
+    stepLabel: z.string().trim().min(1).max(120),
+    completed: z.boolean().optional(),
+    path: z.string().trim().max(200).optional(),
+  }),
 ]);
 
 /** Public: the website's server forwards each visitor's events here. Always answers 204. */
-export const trackRoutes: FastifyPluginAsyncZod<{ stats: CompanyStatsService }> = async (app, { stats }) => {
+export const trackRoutes: FastifyPluginAsyncZod<{ stats: CompanyStatsService; journey?: JourneyService }> = async (app, { stats, journey }) => {
   app.post('/track', { schema: { body: trackEvent }, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (request, reply) => {
-    await stats.record(request.body);
+    if (request.body.type === 'journey') {
+      await journey?.record(request.body);
+    } else {
+      await stats.record(request.body);
+    }
     return reply.code(204).send();
   });
 };
