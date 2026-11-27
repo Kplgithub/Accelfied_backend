@@ -21,6 +21,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
 import { hostOf, parseCsv } from './invite-emails.mjs';
 
 const port = process.env.PORT || '4000';
@@ -42,6 +43,8 @@ const SKIP_CITIES = /\bjaipur\b/i;
 const DO_NOT_CONTACT = new Set(['94c183f15d02f9ddd1d9f937f343241b63a6b59f6cb3a03bb371a87b8221476f']);
 const blocked = (host) => Boolean(host) && DO_NOT_CONTACT.has(createHash('sha256').update(host).digest('hex'));
 const MAX_PAGES = 2000;
+/** Same rule as the admin API (company-invite.routes.ts), so one bad address cannot fail the whole batch. */
+const validEmail = z.string().trim().toLowerCase().email().max(200);
 
 function positive(value, fallback) {
   const number = Number(value);
@@ -94,10 +97,13 @@ const now = Date.now();
 const [managed, history] = await Promise.all([managedHosts(), inviteHistory(now)]);
 
 const picked = [];
-const counts = { managed: 0, invitedBefore: 0, skippedCity: 0, doNotContact: 0 };
+const counts = { managed: 0, invitedBefore: 0, skippedCity: 0, doNotContact: 0, badEmail: 0 };
 const seenHosts = new Set();
 for (const row of rows) {
   const host = hostOf(row.website);
+  const email = validEmail.safeParse(row.email);
+  if (!email.success) { counts.badEmail += 1; console.log(`SKIP ${host} (invalid email)`); continue; }
+  row.email = email.data;
   const mailHost = String(row.email).split('@')[1]?.trim().toLowerCase().replace(/^www\./, '') ?? '';
   if (blocked(host) || blocked(mailHost)) { counts.doNotContact += 1; console.log('SKIP (do not contact)'); continue; }
   if (SKIP_CITIES.test(row.city ?? '')) { counts.skippedCity += 1; console.log(`SKIP ${host} (city not targeted)`); continue; }
@@ -127,4 +133,4 @@ for (let i = 0; i < batch.length; i += 500) {
   if (result.emailOn === false) console.log('EMAIL_OFF invites are queued until SMTP is set on the server');
 }
 for (const row of batch) if (!apiSkipped.has(row.email.trim().toLowerCase())) console.log(`INVITED ${hostOf(row.website)}`);
-console.log(`CREATED ${created} SKIPPED_BY_API ${JSON.stringify(reasons)} SKIPPED_MANAGED ${counts.managed} SKIPPED_INVITED_BEFORE ${counts.invitedBefore} SKIPPED_CITY ${counts.skippedCity} SKIPPED_DO_NOT_CONTACT ${counts.doNotContact}`);
+console.log(`CREATED ${created} SKIPPED_BY_API ${JSON.stringify(reasons)} SKIPPED_MANAGED ${counts.managed} SKIPPED_INVITED_BEFORE ${counts.invitedBefore} SKIPPED_CITY ${counts.skippedCity} SKIPPED_DO_NOT_CONTACT ${counts.doNotContact} SKIPPED_BAD_EMAIL ${counts.badEmail}`);
