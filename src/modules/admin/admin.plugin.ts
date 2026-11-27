@@ -34,6 +34,7 @@ import { adminConsoleRoutes } from './admin-console.routes.js';
 import { adminRoutes } from './admin.routes.js';
 import { adminContactRoutes } from '../contact/contact.routes.js';
 import { adminSeenRoutes } from '../admin-seen/admin-seen.routes.js';
+import { adminLeadGroupRoutes } from '../lead-groups/lead-groups.routes.js';
 
 interface AdminApiDeps {
   apiKey: string;
@@ -101,6 +102,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminPersonalLinkRoutes);
   await app.register(adminHomeShowcaseRoutes, { showcase: deps.homeShowcase });
   await app.register(adminSeenRoutes);
+  await app.register(adminLeadGroupRoutes);
   // Paid places at the top of directory pages, for the plan settings page.
   app.get('/sponsorships', async () => ({ items: await deps.sponsorships.listActive() }));
 };

@@ -23,11 +23,15 @@ const withRupees = (usd: number, inr: number) => (inr ? `${formatCents(usd)} + $
 export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
   const admin = await requireAdmin();
   const showCharts = can(admin, 'analytics');
-  const [{ queues, totals, revenue, revenueInr }, analytics, params] = await Promise.all([
+  const [overview, analytics, params, briefs] = await Promise.all([
     adminGet<Overview>('/overview'),
     showCharts ? adminGet<Analytics>('/analytics', { days: 30 }) : null,
     searchParams,
+    // New client briefs, each counted once however many companies it went to.
+    can(admin, 'leads') ? adminGet<{ leadsTotal: number }>('/seen', { admin: admin.email }).catch(() => null) : null,
   ]);
+  const { totals, revenue, revenueInr } = overview;
+  const queues = briefs ? { ...overview.queues, leads: briefs.leadsTotal } : overview.queues;
   const work = WORK.filter((item) => can(admin, item.permission));
   const waiting = work.reduce((sum, item) => sum + (item.decision ? queues[item.key] : 0), 0);
   const trend = (key: string) => analytics?.series.find((series) => series.key === key);
