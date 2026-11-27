@@ -108,6 +108,17 @@ export interface AdminLeadGroup {
   sentTo: Array<{ leadId: string; company: { slug: string; name: string } | null; removed: boolean; sentAt: string }>;
 }
 
+/** One client and their briefs, for the Client briefs page. */
+export interface AdminLeadClient {
+  email: string;
+  name: string;
+  companyName: string;
+  phone: string;
+  lastSentAt: string;
+  briefCount: number;
+  briefs: AdminLeadGroup[];
+}
+
 export interface AdminPayment {
   _id: string;
   company: CompanyRef;

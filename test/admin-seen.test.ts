@@ -112,3 +112,17 @@ describe('one brief sent to several companies', () => {
     expect(page2.items[0]).not.toHaveProperty('ipHash');
   });
 });
+
+describe('client briefs grouped by client', () => {
+  it('shows one row per client with each of their briefs once', async () => {
+    const res = await app.inject({ url: '/v1/admin/lead-clients?status=new', headers: owner });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<{ total: number; items: Array<{ email: string; briefCount: number; briefs: Array<{ description: string; sentTo: unknown[] }> }> }>();
+    // Left by the test above: one client, two briefs (one of them sent to three companies).
+    expect(body.total).toBe(1);
+    expect(body.items[0]?.email).toBe('riya@lakeside.test');
+    expect(body.items[0]?.briefCount).toBe(2);
+    expect(body.items[0]?.briefs.map((b) => b.description)).toEqual(['A different brief from the same client.', 'We need a CRM for 40 sales staff.']);
+    expect(body.items[0]?.briefs[1]?.sentTo).toHaveLength(3);
+  });
+});
