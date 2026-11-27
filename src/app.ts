@@ -82,6 +82,8 @@ import { companySearchRoutes } from './modules/company-search/company-search.rou
 import { homeShowcaseRoutes } from './modules/home-showcase/home-showcase.routes.js';
 import { HomeShowcaseService } from './modules/home-showcase/home-showcase.service.js';
 import { CompanySearchService } from './modules/company-search/company-search.service.js';
+import { projectMatchRoutes } from './modules/project-match/project-match.routes.js';
+import { ProjectMatchService } from './modules/project-match/project-match.service.js';
 import { emailCodeRoutes } from './modules/email-code/email-code.routes.js';
 import { EmailCodeService } from './modules/email-code/email-code.service.js';
 import type { Refiner } from './modules/website-autofill/refine.js';
@@ -133,6 +135,7 @@ export interface Services {
   companyInvites: CompanyInviteService;
   inviteReplies: InviteReplyService;
   companySearch: CompanySearchService;
+  projectMatch: ProjectMatchService;
   homeShowcase: HomeShowcaseService;
   vendorTools: VendorToolsService;
   briefAccess: BriefAccessService;
@@ -240,12 +243,13 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   auth.onAccountOpened = (userId) => companyInvites.activateUser(userId);
   const vendorTools = new VendorToolsService(cache, companies, website);
   const companySearch = new CompanySearchService(cache);
+  const projectMatch = new ProjectMatchService(cache, categories);
   const homeShowcase = new HomeShowcaseService(cache, categories, uploads, website);
   return {
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, journey, invites, seoStates, awards, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, vendorTools, homeShowcase,
+    companyDetails, briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, projectMatch, vendorTools, homeShowcase,
     briefAccess, checkoutReminders,
   };
 }
@@ -366,6 +370,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       });
       await v1.register(companyRoutes, { companies: services.companies, auth: services.auth });
       await v1.register(companySearchRoutes, { search: services.companySearch });
+      await v1.register(projectMatchRoutes, { match: services.projectMatch });
       await v1.register(homeShowcaseRoutes, { showcase: services.homeShowcase });
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(checkoutReminderRoutes, { reminders: services.checkoutReminders });
