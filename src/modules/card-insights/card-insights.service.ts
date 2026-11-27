@@ -4,7 +4,7 @@ import { CompanyModel } from '../companies/company.model.js';
 import { ReviewModel } from '../reviews/review.model.js';
 
 /** Most companies one listing request may ask about (a directory page shows 12, a place page up to 50). */
-export const MAX_CARD_IDS = 50;
+export const MAX_CARD_IDS = 60;
 const TTL_SECONDS = 600;
 const QUOTE_CHARS = 320;
 const MAX_NAMES = 6;

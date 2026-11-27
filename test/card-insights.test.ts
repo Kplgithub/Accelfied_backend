@@ -96,7 +96,7 @@ describe('company card insights', () => {
 
   it('rejects bad ids and too many ids', async () => {
     expect((await app.inject({ url: '/v1/companies/card-insights?ids=not-an-id' })).statusCode).toBe(400);
-    const many = Array.from({ length: 51 }, (_, i) => i.toString(16).padStart(24, '0')).join(',');
+    const many = Array.from({ length: 61 }, (_, i) => i.toString(16).padStart(24, '0')).join(',');
     expect((await app.inject({ url: `/v1/companies/card-insights?ids=${many}` })).statusCode).toBe(400);
   });
 
