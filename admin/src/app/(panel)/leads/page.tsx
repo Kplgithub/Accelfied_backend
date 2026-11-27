@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { MarkSeen } from '@/components/mark-seen';
 import { Card, CompanyLink, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { budgetLabel, formatDateTime, slugLabel } from '@/lib/format';
 import type { AdminLead, Page } from '@/lib/types';
+import { markLeadsSeen } from '../../seen-actions';
 
 export const metadata: Metadata = { title: 'Client briefs' };
 
@@ -21,6 +23,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const data = await adminGet<Page<AdminLead>>('/leads', { status, page, limit: 20 });
   return (
     <>
+      <MarkSeen mark={markLeadsSeen} />
       <PageHeader title="Client briefs" intro="Project briefs and quote requests that clients sent. Use these to follow up and match clients with companies." />
       <StatusTabs base="/leads" current={status} tabs={TABS} />
       {data.items.length === 0 ? (

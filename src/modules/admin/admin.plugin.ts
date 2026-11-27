@@ -33,6 +33,7 @@ import { AdminConsoleService } from './admin-console.service.js';
 import { adminConsoleRoutes } from './admin-console.routes.js';
 import { adminRoutes } from './admin.routes.js';
 import { adminContactRoutes } from '../contact/contact.routes.js';
+import { adminSeenRoutes } from '../admin-seen/admin-seen.routes.js';
 
 interface AdminApiDeps {
   apiKey: string;
@@ -73,6 +74,8 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
 
   app.addHook('onResponse', async (request, reply) => {
     if (request.method === 'GET' || reply.statusCode >= 400) return;
+    // Routes that only note something for the panel itself (such as "admin opened this page").
+    if ((request.routeOptions.config as { activityLog?: boolean } | undefined)?.activityLog === false) return;
     const params = (request.params ?? {}) as Record<string, string>;
     await deps.team.record({
       actor: String(request.headers['x-admin-actor'] ?? '').slice(0, 200).toLowerCase(),
@@ -97,6 +100,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminInviteReplyRoutes, { replies: deps.inviteReplies });
   await app.register(adminPersonalLinkRoutes);
   await app.register(adminHomeShowcaseRoutes, { showcase: deps.homeShowcase });
+  await app.register(adminSeenRoutes);
   // Paid places at the top of directory pages, for the plan settings page.
   app.get('/sponsorships', async () => ({ items: await deps.sponsorships.listActive() }));
 };
