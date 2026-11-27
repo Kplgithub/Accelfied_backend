@@ -8,7 +8,12 @@ import { logout } from '../actions';
 
 export default async function PanelLayout({ children }: LayoutProps<'/'>) {
   const admin = await requireAdmin();
-  const { queues } = await adminGet<Overview>('/overview');
+  // The Client briefs badge counts only new briefs that came in since this admin last opened that page,
+  // each brief once however many companies it went to.
+  const [{ queues }, seen] = await Promise.all([
+    adminGet<Overview>('/overview'),
+    can(admin, 'leads') ? adminGet<{ leads: number }>('/seen', { admin: admin.email }).catch(() => null) : null,
+  ]);
   const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || can(admin, item.permission)) })).filter(
     (group) => group.items.length > 0,
   );
@@ -18,7 +23,7 @@ export default async function PanelLayout({ children }: LayoutProps<'/'>) {
     <div className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
       <Sidebar
         groups={groups}
-        counts={queues}
+        counts={seen ? { ...queues, leads: seen.leads } : queues}
         footer={
           <div className="flex items-center gap-3">
             <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">{initials}</span>

@@ -92,6 +92,33 @@ export interface AdminLead {
   createdAt: string;
 }
 
+/** One client brief, however many companies it was sent to. */
+export interface AdminLeadGroup {
+  id: string;
+  serviceSlug: string;
+  serviceName: string;
+  budget: string;
+  timeline: string;
+  description: string;
+  preferredLocation: string;
+  contact: { name: string; email: string; phone: string; companyName: string };
+  status: string;
+  firstSentAt: string;
+  lastSentAt: string;
+  sentTo: Array<{ leadId: string; company: { slug: string; name: string } | null; removed: boolean; sentAt: string }>;
+}
+
+/** One client and their briefs, for the Client briefs page. */
+export interface AdminLeadClient {
+  email: string;
+  name: string;
+  companyName: string;
+  phone: string;
+  lastSentAt: string;
+  briefCount: number;
+  briefs: AdminLeadGroup[];
+}
+
 export interface AdminPayment {
   _id: string;
   company: CompanyRef;
