@@ -1,6 +1,8 @@
 import type { Mailer } from '../../lib/mailer.js';
 import { renderEmail, type EmailContent } from './email-layout.js';
 import { renderPlainEmail } from './plain-email.js';
+import { renderRichEmail, starText, type RichEmail } from './rich-email.js';
+import { FREE_BRIEFS } from '../brief-access/brief-access.service.js';
 
 interface Person {
   email: string;
@@ -35,6 +37,11 @@ export class NotificationService {
   /** Account emails use the plain layout so inboxes treat them as personal mail, not promotions. */
   private send(message: EmailContent): void {
     this.mailer.send(renderPlainEmail(message)).catch(() => undefined);
+  }
+
+  /** Designed layout for good news and upgrade emails. */
+  private sendRich(message: RichEmail): void {
+    this.mailer.send(renderRichEmail(message, this.websiteUrl)).catch(() => undefined);
   }
 
   /** Branded card layout for review announcements. */
@@ -133,31 +140,148 @@ export class NotificationService {
     });
   }
 
-  newReviewForCompany(owner: Person, companyName: string, rating: number, projectTitle: string): void {
-    this.sendBranded({
+  /** A review of the company passed our check and went live: a designed email with the stars it got. */
+  newReviewForCompany(
+    owner: Person,
+    companyName: string,
+    slug: string,
+    review: {
+      id: string;
+      ratings: { overall: number; quality: number; schedule: number; cost: number; willingToRefer: number };
+      projectTitle: string;
+      serviceName: string;
+      excerpt: string;
+      reviewer: string;
+      verified: boolean;
+    },
+  ): void {
+    const overall = review.ratings.overall;
+    const score = (value: number) => `${value.toFixed(1)} / 5`;
+    const excerpt = review.excerpt.trim();
+    this.sendRich({
       to: owner.email,
-      subject: `New ${rating.toFixed(1)} star review for ${companyName}`,
-      heading: 'You have a new client review',
-      paragraphs: [hello(owner), `A new client review for ${companyName} has been verified and published on your profile.`],
-      quote: `Project: ${projectTitle}\nRating: ${rating.toFixed(1)} / 5`,
-      button: { label: 'See your reviews', url: this.link('/dashboard/company/reviews') },
-      footnote: 'You can feature this review on your profile from your company dashboard.',
+      subject: `New ${overall.toFixed(1)} star review for ${companyName} is live`,
+      preheader: `${starText(overall)} A client review of ${companyName} was ${review.verified ? 'verified' : 'checked'} by our team and is now on your profile.`,
+      eyebrow: review.verified ? 'Review verified' : 'Review published',
+      heading: `${companyName} has a new ${overall.toFixed(1)} star review`,
+      paragraphs: [
+        hello(owner),
+        `Our team ${review.verified ? 'verified' : 'checked'} a client review of ${companyName} and it is now live on your profile. Every review like this helps the next client choose you.`,
+      ],
+      stars: { rating: overall, caption: [review.projectTitle, review.serviceName].filter(Boolean).join(' · ') },
+      details: [
+        { label: 'Quality', value: score(review.ratings.quality), stars: review.ratings.quality },
+        { label: 'Schedule', value: score(review.ratings.schedule), stars: review.ratings.schedule },
+        { label: 'Cost', value: score(review.ratings.cost), stars: review.ratings.cost },
+        { label: 'Would refer you', value: score(review.ratings.willingToRefer), stars: review.ratings.willingToRefer },
+      ],
+      quote: excerpt ? { text: excerpt.length > 420 ? `${excerpt.slice(0, 417).trimEnd()}…` : excerpt, by: review.reviewer || undefined } : undefined,
+      button: { label: 'See the review on your profile', url: this.link(`/profile/${slug}#reviews`) },
+      secondary: { label: 'Ask another client for a review', url: this.link('/dashboard/company/reviews/request') },
+      footnote: 'Tip: you can feature your best review at the top of your profile from your company dashboard.',
     });
   }
 
-  newLead(owner: Person, companyName: string, lead: { serviceName: string; budget: string; description: string; clientName: string; clientEmail: string }, conversationId?: string): void {
+  /** Our team approved the business check and the plan is paid: the Verified badge is on. */
+  companyVerified(owner: Person, companyName: string, slug: string): void {
+    this.sendRich({
+      to: owner.email,
+      subject: `${companyName} is now Verified on Accelfied`,
+      preheader: `Your Verified badge is live. ${companyName} now shows above companies that are not verified.`,
+      eyebrow: 'Verified',
+      heading: `Congratulations, ${companyName} is Verified`,
+      paragraphs: [
+        hello(owner),
+        `Our team checked your business details and the Verified badge is now live on the ${companyName} profile and in every list you appear in.`,
+      ],
+      stars: undefined,
+      checklist: {
+        title: 'What is switched on now',
+        items: [
+          'The Verified badge on your profile and in listings',
+          'A place above companies that are not verified',
+          'Unlimited project briefs, with each client’s email and phone',
+          'The Premier badge once you have 10+ reviews averaging 4.5',
+          'A blog post about your company, written by our team',
+        ],
+      },
+      button: { label: 'See my Verified profile', url: this.link(`/profile/${slug}`) },
+      secondary: { label: 'Download your badge for your website', url: this.link('/dashboard/company/badge') },
+      footnote: 'Add the badge to your website so visitors can see your reviews on Accelfied.',
+    });
+  }
+
+  /**
+   * Every brief is emailed. A company on the Verified plan gets the whole brief and can reply to the
+   * client by email. A free company gets its free briefs without the client's email (no Reply-To),
+   * and after them a locked email that names the service and budget and asks it to upgrade.
+   */
+  newLead(
+    owner: Person,
+    companyName: string,
+    lead: { serviceName: string; budget: string; description: string; clientName: string; clientEmail: string; timeline?: string },
+    conversationId?: string,
+    access: { paid: boolean; locked: boolean; remaining: number; waiting: number } = { paid: true, locked: false, remaining: 0, waiting: 0 },
+  ): void {
+    const replyUrl = this.link(conversationId ? `/dashboard/messages/${conversationId}` : '/dashboard/company/requests');
+    if (access.locked) {
+      const waiting = Math.max(1, access.waiting);
+      this.sendRich({
+        to: owner.email,
+        subject: `New project brief for ${companyName}: ${lead.serviceName} (locked)`,
+        preheader: `A client wants ${lead.serviceName}. Get the Verified plan to read the brief and reply.`,
+        eyebrow: 'New project brief',
+        heading: `A client wants ${lead.serviceName}`,
+        paragraphs: [
+          hello(owner),
+          `${lead.clientName} sent ${companyName} a project brief on Accelfied. You have used all ${FREE_BRIEFS} free briefs, so this one is saved for you and locked.`,
+          'Join the Verified plan to read it, see the client’s email and phone, and reply before other companies do.',
+        ],
+        details: [
+          { label: 'Service', value: lead.serviceName },
+          { label: 'Budget', value: lead.budget },
+          ...(lead.timeline ? [{ label: 'Start', value: lead.timeline }] : []),
+          { label: 'Brief and client contact', value: 'Locked' },
+        ],
+        checklist: {
+          title: 'With the Verified plan you get',
+          items: [
+            'Unlimited project briefs, with the client’s email and phone',
+            `${waiting === 1 ? 'This brief opens' : `All ${waiting} waiting briefs open`} the moment you join`,
+            'The Verified badge and a place above companies that are not verified',
+          ],
+        },
+        button: { label: 'Get the Verified plan', url: this.link('/dashboard/company/verified') },
+        secondary: { label: 'See your project requests', url: this.link('/dashboard/company/requests') },
+        footnote: 'Clients usually pick from the first companies that answer.',
+      });
+      return;
+    }
+    if (access.paid) {
+      this.send({
+        to: owner.email,
+        subject: `New project brief for ${companyName}: ${lead.serviceName}`,
+        heading: `${lead.clientName} sent you a brief`,
+        paragraphs: [hello(owner), `A client is looking for ${lead.serviceName}. Reply soon: clients usually pick from the first companies that answer.`],
+        quote: lead.description,
+        button: { label: conversationId ? 'Reply in Accelfied' : 'Open the brief', url: replyUrl },
+        replyTo: lead.clientEmail,
+        footnote: `You can also reply to this email to write to ${lead.clientName} directly.`,
+      });
+      return;
+    }
+    const left =
+      access.remaining > 0
+        ? `You have ${access.remaining} free ${access.remaining === 1 ? 'brief' : 'briefs'} left.`
+        : `This was your last free brief.`;
     this.send({
       to: owner.email,
       subject: `New project brief for ${companyName}: ${lead.serviceName}`,
       heading: `${lead.clientName} sent you a brief`,
-      paragraphs: [hello(owner), `A client is looking for ${lead.serviceName}. Reply soon: clients usually pick from the first companies that answer.`],
+      paragraphs: [hello(owner), `A client is looking for ${lead.serviceName}. Reply soon in Accelfied: clients usually pick from the first companies that answer.`],
       quote: lead.description,
-      button: {
-        label: conversationId ? 'Reply in Accelfied' : 'Open the brief',
-        url: this.link(conversationId ? `/dashboard/messages/${conversationId}` : '/dashboard/company/requests'),
-      },
-      replyTo: lead.clientEmail,
-      footnote: `You can also reply to this email to write to ${lead.clientName} directly.`,
+      button: { label: conversationId ? 'Reply in Accelfied' : 'Open the brief', url: replyUrl },
+      footnote: `${left} Companies on the Verified plan get unlimited briefs and see the client’s email and phone: ${this.link('/dashboard/company/verified')}`,
     });
   }
 

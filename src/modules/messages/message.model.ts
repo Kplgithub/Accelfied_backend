@@ -51,6 +51,8 @@ const messageSchema = new Schema(
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     senderRole: { type: String, enum: SENDER_ROLES, required: true },
     body: { type: String, required: true },
+    /** The brief this message carries, so a locked brief can be hidden from a free company. */
+    leadId: { type: Schema.Types.ObjectId, ref: 'Lead' },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
@@ -63,6 +65,7 @@ export interface Message {
   senderId: Types.ObjectId;
   senderRole: SenderRole;
   body: string;
+  leadId?: Types.ObjectId | null;
   createdAt: Date;
 }
 export const MessageModel = model('Message', messageSchema);

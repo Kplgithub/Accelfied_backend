@@ -25,6 +25,8 @@ const leadSchema = new Schema(
     status: { type: String, enum: LEAD_STATUSES, default: 'new' },
     /** The client-company conversation this brief opened, for replying inside Accelfied. */
     conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation' },
+    /** Came after a free company used its free briefs: saved, but readable only on the Verified plan. */
+    locked: { type: Boolean, default: false },
     ipHash: { type: String, default: '' },
   },
   { timestamps: true },

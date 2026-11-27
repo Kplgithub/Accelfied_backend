@@ -143,6 +143,13 @@ export interface BillingDto {
 
 type Listener = (subscription: Subscription) => Promise<void>;
 
+/** What billing emails and checkout reminders hear about. Listeners never slow or break a payment. */
+export type BillingEvent =
+  | { type: 'checkout-started'; companyId: Types.ObjectId; userId: string }
+  | { type: 'paid'; subscription: Subscription; invoice: Invoice; first: boolean }
+  | { type: 'status'; subscription: Subscription; from: SubscriptionStatus }
+  | { type: 'cancel-scheduled'; subscription: Subscription };
+
 type OwnedBasics = { _id: Types.ObjectId; name: string; status: string; verified: boolean };
 
 /**
@@ -171,6 +178,20 @@ export class BillingService {
   ) {}
 
   private readonly listeners: Listener[] = [];
+  private readonly eventListeners: Array<(event: BillingEvent) => Promise<void> | void> = [];
+
+  /** Billing emails and checkout reminders listen here. */
+  onEvent(listener: (event: BillingEvent) => Promise<void> | void): void {
+    this.eventListeners.push(listener);
+  }
+
+  private emit(event: BillingEvent): void {
+    for (const listener of this.eventListeners) {
+      Promise.resolve()
+        .then(() => listener(event))
+        .catch((error) => console.error(`Billing ${event.type} listener failed`, error));
+    }
+  }
 
   /** Sponsored places hear about their subscriptions here, so billing does not depend on them. */
   onSponsorChange(listener: Listener): void {
@@ -322,6 +343,7 @@ export class BillingService {
     const current = await this.latestSubscription(company._id);
     if (current && PAYING_STATUSES.includes(current.status)) throw conflict('Your company is already on the Verified plan.');
     // Reuse a subscription that was created but never paid, so retries do not pile up.
+    this.emit({ type: 'checkout-started', companyId: company._id, userId });
     if (current?.status === 'created' && (current.interval ?? 'monthly') === interval && (current.currency ?? DEFAULT_CURRENCY) === currency) {
       return { subscriptionId: current.razorpayId, keyId: razorpay.config.keyId };
     }
@@ -360,7 +382,12 @@ export class BillingService {
   /** Stops a subscription at the end of the paid period. */
   async cancelAtPeriodEnd(subscription: Pick<Subscription, '_id' | 'razorpayId'>): Promise<void> {
     await this.requireRazorpay().cancelSubscription(subscription.razorpayId);
-    await SubscriptionModel.updateOne({ _id: subscription._id }, { $set: { cancelAtCycleEnd: true } });
+    const updated = await SubscriptionModel.findOneAndUpdate(
+      { _id: subscription._id, cancelAtCycleEnd: { $ne: true } },
+      { $set: { cancelAtCycleEnd: true } },
+      { returnDocument: 'after' },
+    ).lean<Subscription>();
+    if (updated) this.emit({ type: 'cancel-scheduled', subscription: updated });
   }
 
   get keyId(): string | null {
@@ -495,12 +522,14 @@ export class BillingService {
   }
 
   private async applySubscription(remote: RazorpaySubscription): Promise<void> {
-    const local = await SubscriptionModel.findOneAndUpdate(
-      { razorpayId: remote.id },
-      { $set: { status: remote.status, currentStart: toDate(remote.current_start), currentEnd: toDate(remote.current_end) } },
-      { returnDocument: 'after' },
-    ).lean<Subscription>();
+    const set = { status: remote.status, currentStart: toDate(remote.current_start), currentEnd: toDate(remote.current_end) };
+    // A status change is taken by exactly one caller (webhook or checkout), so its email goes out once.
+    const before = await SubscriptionModel.findOneAndUpdate({ razorpayId: remote.id, status: { $ne: remote.status as SubscriptionStatus } }, { $set: set }, { returnDocument: 'before' }).lean<Subscription>();
+    const local = before
+      ? ({ ...before, ...set } as Subscription)
+      : await SubscriptionModel.findOneAndUpdate({ razorpayId: remote.id }, { $set: set }, { returnDocument: 'after' }).lean<Subscription>();
     if (!local) return;
+    if (before) this.emit({ type: 'status', subscription: local, from: before.status });
     if (local.product === 'sponsor') await Promise.all(this.listeners.map((listener) => listener(local)));
     else await this.syncBadge(local.companyId);
   }
@@ -523,7 +552,7 @@ export class BillingService {
     const gst = payment.amount - taxable;
     const half = Math.floor(gst / 2);
     try {
-      await InvoiceModel.create({
+      const invoice = await InvoiceModel.create({
         companyId: local.companyId,
         number: await nextInvoiceNumber(paidAt, local.mode ?? this.mode),
         razorpayPaymentId: payment.id,
@@ -545,6 +574,8 @@ export class BillingService {
         paidAt,
         mode: local.mode ?? this.mode,
       });
+      const count = await InvoiceModel.countDocuments({ razorpaySubscriptionId: subscription.id });
+      this.emit({ type: 'paid', subscription: local, invoice: invoice.toObject<Invoice>(), first: count === 1 });
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
     }

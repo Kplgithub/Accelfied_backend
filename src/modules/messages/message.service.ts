@@ -6,6 +6,7 @@ import { UserModel } from '../auth/user.model.js';
 import { CompanyModel } from '../companies/company.model.js';
 import type { CompanyService } from '../companies/company.service.js';
 import type { NotificationService } from '../notifications/notification.service.js';
+import type { BriefAccessService } from '../brief-access/brief-access.service.js';
 import { ConversationModel, MessageModel, type Conversation, type Message, type SenderRole } from './message.model.js';
 
 const PREVIEW_LENGTH = 160;
@@ -23,6 +24,8 @@ export interface ConversationDto {
   lastSenderRole: SenderRole;
   unread: number;
   fromBrief: boolean;
+  /** Company side only: the brief behind this conversation waits for the Verified plan, so replies are closed. */
+  locked: boolean;
 }
 
 export interface MessageDto {
@@ -30,6 +33,8 @@ export interface MessageDto {
   senderRole: SenderRole;
   mine: boolean;
   body: string;
+  /** A brief the company can read only on the Verified plan; `body` then holds a short note instead. */
+  locked: boolean;
   createdAt: string;
 }
 
@@ -49,6 +54,7 @@ export class MessageService {
   constructor(
     private readonly companies: CompanyService,
     private readonly notify?: NotificationService,
+    private readonly briefAccess?: BriefAccessService,
   ) {}
 
   /** Client writes to a company. Reuses their existing conversation with it. */
@@ -71,15 +77,19 @@ export class MessageService {
     leadId: Types.ObjectId,
     subject: string,
     text: string,
+    locked = false,
   ): Promise<string> {
     const conversation = await this.openConversation(clientId, companyId, { leadId, subject });
     // The brief sends its own email to the company, so this message does not.
-    await this.insert(conversation, clientId, 'client', text, false);
+    await this.insert(conversation, clientId, 'client', text, false, leadId, locked ? lockedPreview(subject) : undefined);
     return conversation._id.toString();
   }
 
   async reply(user: UserDto, conversationId: string, body: string): Promise<MessageDto> {
     const { conversation, role } = await this.access(user, conversationId);
+    if (role === 'company' && (await this.replyLocked(conversation))) {
+      throw new HttpError(402, 'UPGRADE_REQUIRED', 'You have used your free project briefs. Join the Verified plan to read this brief and reply.');
+    }
     return this.append(conversation, user, role, body);
   }
 
@@ -111,15 +121,23 @@ export class MessageService {
       conversation.unread[role] = 0;
     }
     const [dto] = await this.toDtos([conversation], role);
+    const hidden =
+      role === 'company' && this.briefAccess
+        ? await this.briefAccess.lockedAmong(conversation.companyId, page.flatMap((message) => (message.leadId ? [message.leadId] : [])))
+        : new Set<string>();
     return {
       conversation: dto!,
-      messages: page.map((message) => ({
-        id: message._id.toString(),
-        senderRole: message.senderRole,
-        mine: message.senderRole === role,
-        body: message.body,
-        createdAt: message.createdAt.toISOString(),
-      })),
+      messages: page.map((message) => {
+        const locked = Boolean(message.leadId && hidden.has(message.leadId.toString()));
+        return {
+          id: message._id.toString(),
+          senderRole: message.senderRole,
+          mine: message.senderRole === role,
+          body: locked ? LOCKED_BODY : message.body,
+          locked,
+          createdAt: message.createdAt.toISOString(),
+        };
+      }),
       olderCursor: hasOlder ? page[0]!._id.toString() : null,
     };
   }
@@ -180,20 +198,35 @@ export class MessageService {
     }
   }
 
-  private async append(conversation: Conversation, sender: UserDto, role: SenderRole, body: string): Promise<MessageDto> {
-    const message = await this.insert(conversation, new Types.ObjectId(sender.id), role, body);
-    return { id: message._id.toString(), senderRole: role, mine: true, body: message.body, createdAt: message.createdAt.toISOString() };
+  /** A free company cannot answer a locked brief until it joins the Verified plan. */
+  private async replyLocked(conversation: Conversation): Promise<boolean> {
+    if (!this.briefAccess || !conversation.leadId) return false;
+    return (await this.briefAccess.lockedAmong(conversation.companyId, [conversation.leadId])).size > 0;
   }
 
-  private async insert(conversation: Conversation, senderId: Types.ObjectId, role: SenderRole, body: string, email = true): Promise<Message> {
+  private async append(conversation: Conversation, sender: UserDto, role: SenderRole, body: string): Promise<MessageDto> {
+    const message = await this.insert(conversation, new Types.ObjectId(sender.id), role, body);
+    return { id: message._id.toString(), senderRole: role, mine: true, body: message.body, locked: false, createdAt: message.createdAt.toISOString() };
+  }
+
+  private async insert(
+    conversation: Conversation,
+    senderId: Types.ObjectId,
+    role: SenderRole,
+    body: string,
+    email = true,
+    leadId?: Types.ObjectId,
+    /** Inbox preview to store instead of the text, for a locked brief. */
+    previewText?: string,
+  ): Promise<Message> {
     const text = body.trim();
-    const message = (await MessageModel.create({ conversationId: conversation._id, senderId, senderRole: role, body: text })).toObject<Message>();
+    const message = (await MessageModel.create({ conversationId: conversation._id, senderId, senderRole: role, body: text, ...(leadId ? { leadId } : {}) })).toObject<Message>();
     const other: SenderRole = role === 'client' ? 'company' : 'client';
     // Returns the conversation as it was, to see whether the other side already had unread messages.
     const before = await ConversationModel.findOneAndUpdate(
       { _id: conversation._id },
       {
-        $set: { lastMessageAt: message.createdAt, lastPreview: preview(text), lastSenderRole: role, [`unread.${role}`]: 0 },
+        $set: { lastMessageAt: message.createdAt, lastPreview: previewText ?? preview(text), lastSenderRole: role, [`unread.${role}`]: 0 },
         $inc: { [`unread.${other}`]: 1 },
       },
       { projection: { unread: 1 } },
@@ -236,6 +269,7 @@ export class MessageService {
     ]);
     const companyById = new Map(companies.map((c) => [c._id.toString(), c]));
     const clientById = new Map(clients.map((c) => [c._id.toString(), c]));
+    const locked = await this.lockedLeads(rows, role);
     return rows.map((row) => {
       const company = companyById.get(row.companyId.toString());
       const client = clientById.get(row.clientId.toString());
@@ -250,9 +284,32 @@ export class MessageService {
         lastSenderRole: row.lastSenderRole,
         unread: row.unread?.[role] ?? 0,
         fromBrief: Boolean(row.leadId),
+        locked: Boolean(row.leadId && locked.has(row.leadId.toString())),
       };
     });
   }
+
+  /** Company side: which of these conversations rest on a brief the company cannot read yet. */
+  private async lockedLeads(rows: Conversation[], role: SenderRole): Promise<Set<string>> {
+    if (role !== 'company' || !this.briefAccess) return new Set();
+    const byCompany = new Map<string, Types.ObjectId[]>();
+    for (const row of rows) {
+      if (!row.leadId) continue;
+      const key = row.companyId.toString();
+      byCompany.set(key, [...(byCompany.get(key) ?? []), row.leadId]);
+    }
+    const sets = await Promise.all([...byCompany].map(([companyId, ids]) => this.briefAccess!.lockedAmong(new Types.ObjectId(companyId), ids)));
+    return new Set(sets.flatMap((set) => [...set]));
+  }
+}
+
+/** Shown to a free company in place of a brief it has not unlocked. */
+export const LOCKED_BODY =
+  'You have used your free briefs, so this project brief is saved for you and locked. Join the Verified plan to read it, see the client’s contact details and reply.';
+
+/** Inbox preview of a locked brief: only its subject, for both sides. */
+function lockedPreview(subject: string): string {
+  return preview(subject);
 }
 
 function preview(text: string): string {

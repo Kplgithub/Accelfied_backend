@@ -10,6 +10,7 @@ import { CompanyModel } from '../companies/company.model.js';
 import type { MessageService } from '../messages/message.service.js';
 import type { NotificationService } from '../notifications/notification.service.js';
 import { budgetLabel, timelineLabel } from '../shared/labels.js';
+import type { BriefAccessService } from '../brief-access/brief-access.service.js';
 
 /** Same email can send at most this many requests per day. */
 const DAILY_LIMIT_PER_EMAIL = 10;
@@ -20,6 +21,8 @@ export class LeadService {
     private readonly categories: CategoryService,
     private readonly messages?: MessageService,
     private readonly notify?: NotificationService,
+    /** Free briefs and locking; without it every brief is open (older tests). */
+    private readonly access?: BriefAccessService,
   ) {}
 
   async create(body: CreateLeadBody, client: UserDto, ipHash: string): Promise<{ id: string }> {
@@ -53,6 +56,8 @@ export class LeadService {
 
   /** Opens a conversation with the company and emails its owner. A failure here never loses the brief. */
   private async deliverToCompany(lead: Lead, companyId: Types.ObjectId, client: UserDto): Promise<void> {
+    const { paid, locked } = this.access ? await this.access.decide(companyId, lead._id) : { paid: true, locked: false };
+    if (locked) await LeadModel.updateOne({ _id: lead._id }, { $set: { locked: true } });
     let conversationId: string | undefined;
     if (this.messages) {
       const text = [
@@ -65,7 +70,7 @@ export class LeadService {
       ]
         .filter((line, index, all) => line !== '' || all[index - 1] !== '')
         .join('\n');
-      conversationId = await this.messages.startFromLead(new Types.ObjectId(client.id), companyId, lead._id, `Brief: ${lead.serviceName}`, text);
+      conversationId = await this.messages.startFromLead(new Types.ObjectId(client.id), companyId, lead._id, `Brief: ${lead.serviceName}`, text, locked);
       await LeadModel.updateOne({ _id: lead._id }, { $set: { conversationId } });
     }
     const [owner, company] = await Promise.all([
@@ -73,6 +78,7 @@ export class LeadService {
       CompanyModel.findById(companyId, { name: 1 }).lean<{ name: string }>(),
     ]);
     if (owner && company) {
+      const quota = this.access && !paid ? await this.access.status(companyId) : null;
       this.notify?.newLead(
         owner,
         company.name,
@@ -82,8 +88,10 @@ export class LeadService {
           description: lead.description,
           clientName: lead.contact?.name || `${client.firstName} ${client.lastName}`,
           clientEmail: client.email,
+          timeline: timelineLabel(lead.timeline),
         },
         conversationId,
+        { paid, locked, remaining: quota?.remaining ?? 0, waiting: quota?.locked ?? 0 },
       );
     }
   }
@@ -112,17 +120,18 @@ export class LeadService {
   }
 
   /** Requests addressed to one company, for its owner's dashboard. */
-  async listForCompany(companyId: Types.ObjectId, page: number, limit: number): Promise<Page<LeadDto>> {
+  async listForCompany(companyId: Types.ObjectId, page: number, limit: number): Promise<Page<CompanyLeadDto>> {
     const filter: QueryFilter<Lead> = { companyId, status: { $ne: 'spam' } };
-    const [rows, total] = await Promise.all([
+    const [rows, total, paid] = await Promise.all([
       LeadModel.find(filter, { ipHash: 0 })
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean<Lead[]>(),
       LeadModel.countDocuments(filter),
+      this.access ? this.access.isPaid(companyId) : Promise.resolve(true),
     ]);
-    return toPage(rows.map(toLeadDto), total, page, limit);
+    return toPage(rows.map((row) => forCompany(toLeadDto(row), row.locked === true, paid)), total, page, limit);
   }
 
   async listByStatus(status: LeadStatus, page: number, limit: number): Promise<Page<Lead>> {
@@ -151,6 +160,22 @@ export interface LeadDto {
   status: string;
   conversationId: string | null;
   createdAt: string;
+}
+
+/** A brief as its company sees it. */
+export interface CompanyLeadDto extends LeadDto {
+  /** Free company past its free briefs: only the service, budget, start and date are shown. */
+  locked: boolean;
+  /** Free company: the client's email and phone stay hidden; it replies in Messages. */
+  contactHidden: boolean;
+}
+
+/** The client's email and phone go only to companies on the Verified plan, and locked briefs show no details. */
+export function forCompany(lead: LeadDto, locked: boolean, paid: boolean): CompanyLeadDto {
+  if (paid) return { ...lead, locked: false, contactHidden: false };
+  const contact = { ...lead.contact, email: '', phone: '' };
+  if (!locked) return { ...lead, contact, locked: false, contactHidden: true };
+  return { ...lead, contact: { ...contact, companyName: '' }, description: '', preferredLocation: '', locked: true, contactHidden: true };
 }
 
 export interface ClientLeadDto extends LeadDto {

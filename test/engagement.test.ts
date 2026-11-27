@@ -183,7 +183,9 @@ describe('messages', () => {
     expect(lead.statusCode).toBe(201);
     const briefMails = mailTo('founder@tailwind.example.com', 'New project brief');
     expect(briefMails).toHaveLength(1);
-    expect(briefMails[0]?.replyTo).toBe('buyer@contoso.example.com');
+    // A free company answers in Accelfied: the client's email is not in the Reply-To.
+    expect(briefMails[0]?.replyTo).toBeUndefined();
+    expect(briefMails[0]?.text).not.toContain('buyer@contoso.example.com');
     expect(mailTo('founder@tailwind.example.com', 'New message')).toHaveLength(0);
 
     const inbox = (await app.inject({ url: '/v1/me/conversations?as=company', headers: owner })).json<{ items: Array<{ id: string; unread: number; fromBrief: boolean; client: { name: string } }> }>();

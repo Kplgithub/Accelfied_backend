@@ -199,7 +199,9 @@ describe('signed-in actions', () => {
     expect(review.statusCode).toBe(201);
 
     const leads = (await app.inject({ url: '/v1/me/company/leads', headers: owner })).json<{ items: Array<{ contact: { email: string } }> }>();
-    expect(leads.items[0]?.contact.email).toBe('buyer@fabrikam.example.com');
+    // A free company does not see the client's email; it replies in Messages.
+    expect(leads.items[0]?.contact.email).toBe('');
+    expect((leads.items[0] as { contactHidden?: boolean } | undefined)?.contactHidden).toBe(true);
     const ownerReviews = (await app.inject({ url: '/v1/me/company/reviews', headers: owner })).json<{ items: Array<{ status: string }> }>();
     expect(ownerReviews.items.map((r) => r.status)).toEqual(['pending']);
 

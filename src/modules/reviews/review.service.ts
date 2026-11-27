@@ -111,8 +111,8 @@ export class ReviewService implements ReviewRatingSource {
 
     // The document as it was before this change, to tell whether it just went live.
     const review = await ReviewModel.findOneAndUpdate({ _id: id }, { $set: update }, {
-      projection: { companyId: 1, status: 1, reviewer: 1, ratings: 1, 'project.title': 1 },
-    }).lean<Pick<Review, '_id' | 'companyId' | 'status' | 'reviewer' | 'ratings' | 'project'>>();
+      projection: { companyId: 1, status: 1, reviewer: 1, ratings: 1, 'project.title': 1, 'project.serviceName': 1, 'content.results': 1, 'content.solution': 1, verified: 1 },
+    }).lean<Pick<Review, '_id' | 'companyId' | 'status' | 'reviewer' | 'ratings' | 'project' | 'content' | 'verified'>>();
     if (!review) throw notFound('Review not found');
 
     await this.companies.recomputeRating(review.companyId, this);
@@ -128,7 +128,19 @@ export class ReviewService implements ReviewRatingSource {
       if (company) {
         this.notify.reviewPublished({ email: review.reviewer.email, firstName: review.reviewer.name.split(' ')[0] }, company.name, company.slug);
         const owner = await this.companies.ownerContact(company);
-        if (owner) this.notify.newReviewForCompany(owner, company.name, review.ratings.overall, review.project.title);
+        if (owner) {
+          this.notify.newReviewForCompany(owner, company.name, company.slug, {
+            id: review._id.toString(),
+            ratings: review.ratings,
+            projectTitle: review.project.title,
+            serviceName: review.project.serviceName ?? '',
+            excerpt: review.content?.results || review.content?.solution || '',
+            reviewer: review.reviewer.anonymous
+              ? [review.reviewer.jobTitle, review.reviewer.industry].filter(Boolean).join(', ')
+              : [review.reviewer.name, review.reviewer.jobTitle, review.reviewer.companyName].filter(Boolean).join(', '),
+            verified: options.verified ?? review.verified ?? false,
+          });
+        }
       }
     }
   }
