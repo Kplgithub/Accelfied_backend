@@ -274,8 +274,14 @@ export class CompanyService {
 
   /** The Verified badge follows the paid plan; billing turns it on and off. */
   async setVerified(companyId: Types.ObjectId, verified: boolean): Promise<void> {
-    const company = await CompanyModel.findOneAndUpdate({ _id: companyId, verified: !verified }, { $set: { verified } }, { projection: { slug: 1 } }).lean<{ slug: string }>();
-    if (company) await this.invalidate(company.slug);
+    const company = await CompanyModel.findOneAndUpdate({ _id: companyId, verified: !verified }, { $set: { verified } }, { projection: { slug: 1, name: 1, ownerId: 1, contact: 1 } }).lean<Company>();
+    if (!company) return;
+    await this.invalidate(company.slug);
+    // Only the change from off to on sends the email, so it goes out once per badge.
+    if (verified && this.notify) {
+      const owner = await this.ownerContact(company);
+      if (owner) this.notify.companyVerified(owner, company.name, company.slug);
+    }
   }
 
   async summaryForAdmin(companyId: Types.ObjectId): Promise<{ slug: string; name: string; website: string } | null> {

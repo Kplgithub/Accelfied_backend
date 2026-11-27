@@ -90,6 +90,11 @@ import { websiteAutofillRoutes } from './modules/website-autofill/website-autofi
 import { WebsiteAutofillService } from './modules/website-autofill/website-autofill.service.js';
 import { publicVendorToolsRoutes, vendorToolsRoutes } from './modules/vendor-tools/vendor-tools.routes.js';
 import { VendorToolsService } from './modules/vendor-tools/vendor-tools.service.js';
+import { briefAccessRoutes } from './modules/brief-access/brief-access.routes.js';
+import { BriefAccessService } from './modules/brief-access/brief-access.service.js';
+import { BillingEmails } from './modules/billing-emails/billing-emails.js';
+import { checkoutReminderRoutes } from './modules/checkout-reminders/checkout-reminder.routes.js';
+import { CheckoutReminderService } from './modules/checkout-reminders/checkout-reminder.service.js';
 
 export interface Services {
   cache: Cache;
@@ -130,6 +135,8 @@ export interface Services {
   companySearch: CompanySearchService;
   homeShowcase: HomeShowcaseService;
   vendorTools: VendorToolsService;
+  briefAccess: BriefAccessService;
+  checkoutReminders: CheckoutReminderService;
 }
 
 export interface ServiceOptions {
@@ -173,12 +180,16 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const companies = new CompanyService(cache, categories, website, notify);
   const invites = new ReviewInviteService(notify);
   const reviews = new ReviewService(cache, companies, categories, notify, invites);
-  const messages = new MessageService(companies, notify);
-  const leads = new LeadService(companies, categories, messages, notify);
+  const briefAccess = new BriefAccessService();
+  const messages = new MessageService(companies, notify, briefAccess);
+  const leads = new LeadService(companies, categories, messages, notify, briefAccess);
   const oauth = new OAuthService(options.oauthClients ?? {}, options.oauthFetch);
   const claims = new ClaimService(companies, notify);
   const razorpay = options.razorpay ? new RazorpayClient(options.razorpay, options.razorpayFetch) : null;
   const billing = new BillingService(companies, razorpay, options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' }, options.razorpay?.planId);
+  const billingEmails = new BillingEmails(mailer, options.websiteUrl ?? 'http://localhost:3000', companies);
+  billing.onEvent((event) => billingEmails.handle(event));
+  const checkoutReminders = new CheckoutReminderService(mailer, options.websiteUrl ?? 'http://localhost:3000', billing, briefAccess, options.log, options.supportEmail);
   const blog = new BlogService(cache, website);
   const blogStats = new BlogStatsService(options.log);
   const blogImages = new BlogImageService(options.websiteUrl ?? 'http://localhost:3000');
@@ -235,6 +246,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, journey, invites, seoStates, awards, sponsorships, testOtp,
     companyDetails, briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, vendorTools, homeShowcase,
+    briefAccess, checkoutReminders,
   };
 }
 
@@ -298,11 +310,13 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
 
   // Write buffered blog read and company counts before the process exits.
   app.addHook('onClose', async () => {
-    await Promise.all([services.blogStats.close(), services.companyStats.close(), services.companyInvites.close()]);
+    await Promise.all([services.blogStats.close(), services.companyStats.close(), services.companyInvites.close(), services.checkoutReminders.close()]);
   });
 
   // Sends company invites and their follow-ups in the background (not in tests, which call it directly).
   if (env.NODE_ENV !== 'test') app.addHook('onReady', async () => services.companyInvites.start());
+  // Verified plan reminders for companies that opened checkout and did not pay.
+  if (env.NODE_ENV !== 'test') app.addHook('onReady', async () => services.checkoutReminders.start());
 
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'NOT_FOUND', message: 'Route not found' }));
 
@@ -354,6 +368,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(companySearchRoutes, { search: services.companySearch });
       await v1.register(homeShowcaseRoutes, { showcase: services.homeShowcase });
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
+      await v1.register(checkoutReminderRoutes, { reminders: services.checkoutReminders });
+      await v1.register(briefAccessRoutes, { access: services.briefAccess, companies: services.companies, auth: services.auth });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
       await v1.register(blogReadRoutes, { stats: services.blogStats });
