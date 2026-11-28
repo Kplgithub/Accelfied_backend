@@ -74,7 +74,8 @@ jobs:
       - name: Add the invites on the server
         if: steps.lists.outputs.files != ''
         run: |
-          DEST="/tmp/accelfied-invites-${{ github.run_id }}"
+          # Inside APP_DIR so the scripts' packages (zod) resolve from the app's node_modules.
+          DEST="$APP_DIR/.invites-run-${{ github.run_id }}"
           TARGET="${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}"
           ssh -i ~/.ssh/deploy_key "$TARGET" "mkdir -p $DEST"
           scp -i ~/.ssh/deploy_key scripts/invite-emails.mjs scripts/send-invites.mjs /tmp/ready.csv "$TARGET:$DEST/"
