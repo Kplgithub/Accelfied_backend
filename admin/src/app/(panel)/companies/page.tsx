@@ -2,11 +2,12 @@ import { ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Decision, type Choice } from '@/components/decision';
-import { Card, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
+import { LISTING_BY, ListingApproval, ListingByChips } from '@/components/listing-approval';
+import { Card, Detail, Empty, PageHeader, Pager, param, Pill, QueryPager, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatDateTime, profileUrl } from '@/lib/format';
-import type { AdminCompany, Page } from '@/lib/types';
+import type { AdminCompany, ApprovedListing, Page } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Listings' };
 
@@ -29,15 +30,23 @@ const CHOICES: Record<(typeof STATUSES)[number], Choice[]> = {
 };
 
 export default async function CompaniesPage({ searchParams }: PageProps<'/companies'>) {
-  await requirePermission('listings');
-  const { status, page } = readQuery(await searchParams, STATUSES, 'pending');
-  const data = await adminGet<Page<AdminCompany>>('/companies', { status, page, limit: 20 });
+  const admin = await requirePermission('listings');
+  const params = await searchParams;
+  const { status, page } = readQuery(params, STATUSES, 'pending');
+  const live = status === 'published';
+  const by = live && LISTING_BY.some((item) => item.value && item.value === param(params, 'by')) ? param(params, 'by') : '';
+  const me = admin.email.toLowerCase();
+  // The Live tab also shows who approved each listing, and can show only the ones you approved.
+  const data: Page<AdminCompany & Partial<Pick<ApprovedListing, 'approvedBy' | 'approvedAt'>>> = live
+    ? await adminGet<Page<ApprovedListing>>('/approved-listings', { approvedBy: by || 'all', actor: me, page, limit: 20 })
+    : await adminGet<Page<AdminCompany>>('/companies', { status, page, limit: 20 });
   return (
     <>
       <PageHeader title="Listings" intro="Approving puts a free listing live without the Verified badge. The badge comes only with the paid plan." />
       <StatusTabs base="/companies" current={status} tabs={TABS} />
+      {live && <ListingByChips current={by} />}
       {data.items.length === 0 ? (
-        <Empty>No listings here.</Empty>
+        <Empty>{by === 'me' ? 'You have not approved any listing yet.' : 'No listings here.'}</Empty>
       ) : (
         <div className="space-y-4">
           {data.items.map((company, index) => (
@@ -55,6 +64,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/compan
                     {company.verified && <Pill tone="approved">Verified</Pill>}
                   </div>
                   <p className="mt-1 text-ink-soft">{company.tagline}</p>
+                  {live && <ListingApproval approvedBy={company.approvedBy ?? null} approvedAt={company.approvedAt ?? null} me={me} />}
                   <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
                     <Detail label="Website">
                       <a href={company.website} target="_blank" rel="noreferrer" className="text-accent hover:underline">
@@ -106,7 +116,11 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/compan
           ))}
         </div>
       )}
-      <Pager base="/companies" status={status} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
+      {live ? (
+        <QueryPager base="/companies" params={{ status, by }} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
+      ) : (
+        <Pager base="/companies" status={status} page={data.page} totalPages={data.totalPages} total={data.total} perPage={data.limit || 20} />
+      )}
     </>
   );
 }

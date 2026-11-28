@@ -85,3 +85,35 @@ describe('approved Verified checks with who approved them', () => {
     expect((await app.inject({ url: '/v1/admin/verified-approvals?approvedBy=everyone', headers: key })).statusCode).toBe(400);
   });
 });
+
+describe('live listings with who put them live', () => {
+  async function listing(name: string, status: 'pending' | 'published') {
+    const _id = new Types.ObjectId();
+    await CompanyModel.collection.insertOne({ _id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), website: 'https://example.test', status, verified: false, createdAt: new Date(), headquarters: { city: 'Indore', region: 'Madhya Pradesh', country: 'India', countryCode: 'IN' } });
+    return String(_id);
+  }
+  const put = (id: string, actor: string) =>
+    app.inject({ method: 'PATCH', url: `/v1/admin/companies/${id}`, headers: { ...key, 'x-admin-actor': actor }, payload: { status: 'published' } });
+  const live = async (query: string) =>
+    (await app.inject({ url: `/v1/admin/approved-listings?${query}`, headers: key })).json<{ items: Array<{ name: string; approvedBy: string | null; approvedAt: string | null }>; total: number }>();
+  const listed = (rows: Array<{ name: string }>) => rows.map((row) => row.name).filter((name) => name.startsWith('L ')).sort();
+
+  it('splits approved by me, by others and went live directly', async () => {
+    const mine = await listing('L Mine Tech', 'pending');
+    const theirs = await listing('L Their Tech', 'pending');
+    await listing('L Invite Profile', 'published');
+    await listing('L Still Waiting', 'pending');
+    expect((await put(mine, 'owner@accelfied.test')).statusCode).toBe(204);
+    expect((await put(theirs, 'ops@accelfied.test')).statusCode).toBe(204);
+
+    expect(listed((await live('approvedBy=all')).items)).toEqual(['L Invite Profile', 'L Mine Tech', 'L Their Tech']);
+    const me = await live('approvedBy=me&actor=owner@accelfied.test');
+    expect(me.items.map((row) => row.name)).toEqual(['L Mine Tech']);
+    expect(me.items[0]).toMatchObject({ approvedBy: 'owner@accelfied.test' });
+    expect(me.items[0]?.approvedAt).toBeTruthy();
+    expect(listed((await live('approvedBy=others&actor=owner@accelfied.test')).items)).toEqual(['L Their Tech']);
+    const direct = await live('approvedBy=direct');
+    expect(listed(direct.items)).toEqual(['L Invite Profile']);
+    expect(direct.items.find((row) => row.name === 'L Invite Profile')).toMatchObject({ approvedBy: null, approvedAt: null });
+  });
+});
