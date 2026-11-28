@@ -93,6 +93,14 @@ services.billing
   })
   .catch((error: unknown) => logError('Could not set aside test-mode payments; will retry on next start', error));
 
+// Builds the Payments page history once from earlier subscriptions, invoices and blog post payments.
+services.paymentActivity
+  .backfill()
+  .then((made) => {
+    if (made) app.log.info({ made }, 'Payment history rebuilt for the admin Payments page');
+  })
+  .catch((error: unknown) => logError('Could not rebuild payment history; will retry on next start', error));
+
 // Production starts with autoIndex off. Build any index that does not exist yet (new
 // collections and new fields) in the background; existing indexes are left untouched.
 if (env.NODE_ENV === 'production') {
