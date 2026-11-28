@@ -1,6 +1,7 @@
 import { BadgeCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CompanyJourneys } from '@/components/company-journeys';
 import { Card, Chips, Empty, PageHeader, param, Pill, QueryPager, readPage, SearchBox, serial, SnoCell, SnoHead } from '@/components/ui';
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
@@ -23,9 +24,27 @@ const VERIFIED = [
 ];
 
 export default async function DirectoryPage({ searchParams }: PageProps<'/directory'>) {
-  await requirePermission('companies');
+  const admin = await requirePermission('companies');
   const params = await searchParams;
   const q = param(params, 'q');
+  // Searching an email keeps the plain table (it matches applicant emails); everything else shows where each company came from.
+  if (!q.includes('@') && !param(params, 'status') && !param(params, 'verified')) {
+    const pick = (name: string) => param(params, name);
+    return (
+      <>
+        <PageHeader
+          title="All companies"
+          intro="Where each company came from and every step after that: link sent, account made, listing approved, Verified check approved. Times in IST."
+          action={<SearchBox action="/directory" defaultValue={q} placeholder="Company name or applicant email" hidden={{ source: pick('source'), account: pick('account'), approvedBy: pick('approvedBy'), badge: pick('badge') }} />}
+        />
+        <CompanyJourneys
+          params={{ q, source: pick('source'), account: pick('account'), approvedBy: pick('approvedBy'), badge: pick('badge') }}
+          adminEmail={admin.email}
+          page={readPage(params)}
+        />
+      </>
+    );
+  }
   const status = STATUSES.some((item) => item.value === param(params, 'status')) ? param(params, 'status') : '';
   const verified = VERIFIED.some((item) => item.value === param(params, 'verified')) ? param(params, 'verified') : '';
   const data = await adminGet<Page<CompanyRow>>('/companies/search', { q, status, verified, page: readPage(params), limit: 25 });

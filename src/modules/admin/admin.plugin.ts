@@ -37,6 +37,7 @@ import { adminSeenRoutes } from '../admin-seen/admin-seen.routes.js';
 import { adminLeadGroupRoutes } from '../lead-groups/lead-groups.routes.js';
 import { adminPaymentActivityRoutes } from '../payment-activity/payment-activity.routes.js';
 import type { PaymentActivityService } from '../payment-activity/payment-activity.service.js';
+import { adminCompanyJourneyRoutes } from '../company-journeys/company-journey.routes.js';
 import { adminVerifiedApprovalsRoutes } from '../verified-approvals/verified-approvals.routes.js';
 import { VerifiedApprovalsService } from '../verified-approvals/verified-approvals.service.js';
 
@@ -110,6 +111,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminLeadGroupRoutes);
   await app.register(adminPaymentActivityRoutes, { activity: deps.paymentActivity });
   await app.register(adminVerifiedApprovalsRoutes, { approvals: new VerifiedApprovalsService() });
+  await app.register(adminCompanyJourneyRoutes);
   // Paid places at the top of directory pages, for the plan settings page.
   app.get('/sponsorships', async () => ({ items: await deps.sponsorships.listActive() }));
 };
