@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ApprovedChecks } from '@/components/approved-checks';
 import { Decision, type Choice } from '@/components/decision';
 import { Card, CompanyLink, Detail, Empty, PageHeader, Pager, Pill, readQuery, serial, SerialNo, StatusTabs } from '@/components/ui';
 import { adminGet } from '@/lib/api';
@@ -30,8 +31,21 @@ const PLAN: Record<string, string> = {
 };
 
 export default async function VerificationsPage({ searchParams }: PageProps<'/verifications'>) {
-  await requirePermission('verifications');
-  const { status, page } = readQuery(await searchParams, STATUSES, 'pending');
+  const admin = await requirePermission('verifications');
+  const params = await searchParams;
+  const { status, page } = readQuery(params, STATUSES, 'pending');
+  if (status === 'approved') {
+    return (
+      <>
+        <PageHeader
+          title="Verified checks"
+          intro="Companies on the paid plan send their business details. Check the GSTIN and PAN, then approve. The badge shows while the plan stays paid."
+        />
+        <StatusTabs base="/verifications" current={status} tabs={TABS} />
+        <ApprovedChecks params={params} adminEmail={admin.email} />
+      </>
+    );
+  }
   const data = await adminGet<Page<AdminVerification>>('/verifications', { status, page, limit: 20 });
   return (
     <>

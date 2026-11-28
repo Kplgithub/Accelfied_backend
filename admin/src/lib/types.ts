@@ -393,3 +393,12 @@ export interface PaymentAttemptDetail extends PaymentAttemptRow {
   events: Array<{ type: 'opened' | 'closed' | 'failed' | 'paid' | 'reminder' | 'status'; at: string; detail?: string; amount?: number; paymentId?: string }>;
   invoices: Array<{ _id: string; number: string; razorpayPaymentId: string; total: number; currency?: string; paidAt: string }>;
 }
+
+/** An approved Verified check, with the admin who approved it (from the activity log). */
+export interface ApprovedCheck extends Omit<AdminVerification, 'company' | 'status'> {
+  status: 'approved';
+  company: { slug: string; name: string; website: string; city: string; region: string } | null;
+  badgeLive: boolean;
+  approvedBy: string | null;
+  approvedAt: string | null;
+}
