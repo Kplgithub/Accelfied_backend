@@ -222,20 +222,23 @@ describe('Company blog posts', () => {
     expect((await app.inject({ url: '/v1/admin/company-posts' })).statusCode).toBe(401);
   });
 
-  it('charges $1 in dollars even when an old website asks for rupees', async () => {
+  it('charges ₹85 to a company paying in rupees and $1 to one paying in dollars', async () => {
     const { headers } = await owner('writer@kesar.example.com', 'Kesar Studio');
     const overview = (await app.inject({ url: '/v1/me/company-posts', headers })).json();
-    expect(overview.prices).toBeUndefined();
     expect(overview.price).toEqual({ total: 100, taxable: 85, gst: 15, currency: 'USD' });
+    expect(overview.prices).toEqual({ USD: { total: 100, taxable: 85, gst: 15, currency: 'USD' }, INR: { total: 8_500, taxable: 7_203, gst: 1_297, currency: 'INR' } });
     const { id } = (await app.inject({ method: 'POST', url: '/v1/me/company-posts', headers, payload: draft() })).json<{ id: string }>();
     expect((await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/checkout`, headers, payload: { currency: 'EUR' } })).statusCode).toBe(400);
-    const checkout = await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/checkout`, headers, payload: { currency: 'INR' } });
+    // No body at all (an older website) still means dollars.
+    const dollars = (await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/checkout`, headers })).json<{ amount: number; currency: string }>();
+    expect(dollars).toMatchObject({ amount: 100, currency: 'USD' });
+    const checkout = await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/checkout`, headers, payload: { currency: 'INR', buyerCountry: 'in' } });
     expect(checkout.statusCode).toBe(200);
     const order = checkout.json<{ orderId: string; amount: number; currency: string }>();
-    expect(order).toMatchObject({ amount: 100, currency: 'USD' });
+    expect(order).toMatchObject({ amount: 8_500, currency: 'INR' });
     const confirmed = await app.inject({ method: 'POST', url: `/v1/me/company-posts/${id}/confirm`, headers, payload: razorpay.pay(order.orderId) });
     expect(confirmed.json().post).toMatchObject({ status: 'pending', paid: true });
     const billing = (await app.inject({ url: '/v1/me/billing', headers })).json();
-    expect(billing.invoices[0]).toMatchObject({ total: 100, currency: 'USD' });
+    expect(billing.invoices[0]).toMatchObject({ total: 8_500, currency: 'INR' });
   });
 });

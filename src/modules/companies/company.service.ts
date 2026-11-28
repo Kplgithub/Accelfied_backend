@@ -288,10 +288,14 @@ export class CompanyService {
     return CompanyModel.findById(companyId, { _id: 0, slug: 1, name: 1, website: 1 }).lean<{ slug: string; name: string; website: string }>();
   }
 
-  async ownedBasics(ownerId: string): Promise<{ _id: Types.ObjectId; name: string; status: CompanyStatus; verified: boolean } | null> {
-    return CompanyModel.findOne({ ownerId, status: { $ne: 'rejected' } }, { name: 1, status: 1, verified: 1 })
+  /** `countryCode` is the head office's, the first hint for which currency to show the company. */
+  async ownedBasics(ownerId: string): Promise<{ _id: Types.ObjectId; name: string; status: CompanyStatus; verified: boolean; countryCode: string | null } | null> {
+    const row = await CompanyModel.findOne({ ownerId, status: { $ne: 'rejected' } }, { name: 1, status: 1, verified: 1, 'headquarters.countryCode': 1 })
       .sort({ createdAt: -1 })
-      .lean<{ _id: Types.ObjectId; name: string; status: CompanyStatus; verified: boolean }>();
+      .lean<{ _id: Types.ObjectId; name: string; status: CompanyStatus; verified: boolean; headquarters?: { countryCode?: string } }>();
+    if (!row) return null;
+    const { headquarters, ...basics } = row;
+    return { ...basics, countryCode: headquarters?.countryCode?.toUpperCase() ?? null };
   }
 
   async listByStatus(status: CompanyStatus, page: number, limit: number): Promise<Page<Company>> {

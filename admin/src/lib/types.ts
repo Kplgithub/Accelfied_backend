@@ -295,8 +295,14 @@ export interface BillingSettings {
     currency: 'USD' | 'INR';
     planId: string;
   }>;
+  /** Every item in both currencies, GST included, in cents and paise. */
+  prices: Record<PriceItem, Record<'USD' | 'INR', number>>;
+  /** Newest first. */
+  priceChanges: Array<{ at: string; by: string; item: PriceItem; currency: 'USD' | 'INR'; from: number; to: number }>;
   seller: { legalName: string; gstin: string; address: string };
 }
+
+export type PriceItem = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly' | 'company-post';
 
 export interface ActiveSponsorship {
   pageKey: string;
@@ -346,16 +352,35 @@ export type PaymentRange = 'today' | '7d' | 'month' | 'all';
 export type PaymentPlanRow = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly' | 'blog-post';
 export type PaymentListFilter = 'all' | 'paid' | 'failed' | 'open';
 
+export type PaymentRegion = 'all' | 'in' | 'abroad';
+export type PaymentMethod = 'upi-autopay' | 'upi' | 'card' | 'netbanking' | 'other' | 'unknown';
+type ByCurrency = { USD: number; INR: number };
+
 export interface PaymentSummary {
   range: PaymentRange;
+  region: PaymentRegion;
   from: string | null;
   to: string;
-  revenue: { total: number; previous: number | null; inr: number };
+  /** `total` is dollars, `inr` rupees: never added together. */
+  revenue: { total: number; previous: number | null; inr: number; previousInr: number | null; payments: ByCurrency };
   paid: { payments: number; companies: number };
   notPaid: number;
   failed: number;
   remindersActive: number;
-  plans: Array<{ key: PaymentPlanRow; price: number; revenue: number; payments: number; companies: number; activeNow: number }>;
+  plans: Array<{
+    key: PaymentPlanRow;
+    price: number;
+    prices: ByCurrency;
+    revenue: number;
+    revenueBy: ByCurrency;
+    payments: number;
+    paymentsBy: ByCurrency;
+    companies: number;
+    activeNow: number;
+  }>;
+  /** `country` is an ISO code, or '' for payments made before countries were noted. */
+  byCountry: Array<{ country: string; payments: number; companies: number; totals: ByCurrency }>;
+  byMethod: Array<{ method: PaymentMethod; payments: number; international: number; totals: ByCurrency }>;
   funnel: { pressed: number; failedOnce: number; closed: number; paid: number };
   counts: Record<PaymentListFilter, number>;
 }
@@ -375,6 +400,9 @@ export interface PaymentAttemptRow {
   label: string;
   amount: number;
   currency: string;
+  country?: string | null;
+  method?: PaymentMethod | null;
+  international?: boolean;
   status: 'started' | 'closed' | 'failed' | 'paid';
   opens: number;
   failures: number;

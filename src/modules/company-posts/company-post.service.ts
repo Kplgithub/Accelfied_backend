@@ -2,7 +2,8 @@ import { Types } from 'mongoose';
 import { HttpError, isDuplicateKey, notFound } from '../../lib/errors.js';
 import { toPage, type Page } from '../../lib/request.js';
 import { InvoiceModel, VerificationModel, type Verification } from '../billing/billing.model.js';
-import { CURRENCIES, DEFAULT_CURRENCY, type Currency, type Seller } from '../billing/billing.service.js';
+import { countryOrNull, CURRENCIES, DEFAULT_CURRENCY, type Currency, type Seller } from '../billing/billing.service.js';
+import { DEFAULT_PRICES, PriceBook } from '../billing/price-book.js';
 import { modeOfKey, nextInvoiceNumber, type PaymentMode } from '../billing/payment-mode.js';
 import { BlogPostModel } from '../blog/blog.model.js';
 import type { BlogService } from '../blog/blog.service.js';
@@ -12,15 +13,22 @@ import { CompanyPostModel, type CompanyPost, type CompanyPostStatus } from './co
 import type { AdminDecision, CompanyPostBody, ConfirmOrderBody } from './company-post.schemas.js';
 import type { RazorpayOrderPayment, RazorpayOrders } from './razorpay-orders.js';
 
-/** One blog post costs $1 (cents), 18% GST included. Kept for callers that only know dollars. */
-export const POST_PRICE = { total: 100, currency: 'USD', gstRate: 0.18 } as const;
-/** The price in each currency, GST included, in the smallest unit: $1 or ₹85. */
-export const POST_PRICES: Record<Currency, number> = { USD: 100, INR: 8_500 };
-/** A payment covers the post when it is at least the price in its own currency. */
-const paidEnough = (payment: { amount: number; currency?: string | null }) => {
+/** 18% GST is included in every post price. Prices themselves come from the price book (admin Plan and prices). */
+export const POST_PRICE = { currency: 'USD', gstRate: 0.18 } as const;
+/** The first prices, GST included: what orders made before the price book were charged. */
+export const POST_PRICES: Record<Currency, number> = DEFAULT_PRICES['company-post'];
+/**
+ * A payment covers the post when it is at least what its order asked for, in the same currency.
+ * Orders made before orders kept their own price are checked against the first prices.
+ */
+const paidEnough = (payment: { amount: number; currency?: string | null }, order?: { orderAmount?: number; orderCurrency?: string } | null) => {
   const currency = (payment.currency || DEFAULT_CURRENCY) as Currency;
-  return CURRENCIES.includes(currency) && payment.amount >= POST_PRICES[currency];
+  if (!CURRENCIES.includes(currency)) return false;
+  if (order?.orderAmount && order.orderCurrency) return currency === order.orderCurrency && payment.amount >= order.orderAmount;
+  return payment.amount >= POST_PRICES[currency];
 };
+/** How a payment was made, as Razorpay names it. */
+const methodOf = (payment: RazorpayOrderPayment) => (typeof payment.method === 'string' ? payment.method.slice(0, 20) : '');
 /** What we promise the company: live within this many hours of sending. */
 export const REVIEW_HOURS = 72;
 /** Unpaid drafts one company can keep at a time. */
@@ -51,13 +59,16 @@ export interface CompanyPostDto {
 
 export interface CompanyPostOverview {
   enabled: boolean;
+  /** In dollars, for older websites; `prices` has both currencies. */
   price: { total: number; taxable: number; gst: number; currency: string };
+  prices: Record<Currency, { total: number; taxable: number; gst: number; currency: string }>;
   reviewHours: number;
-  company: { name: string; slug: string; status: string } | null;
+  /** `countryCode`: head office country, used to pick ₹ or $. */
+  company: { name: string; slug: string; status: string; countryCode: string | null } | null;
   posts: CompanyPostDto[];
 }
 
-type OwnedCompany = { _id: Types.ObjectId; name: string; slug: string; status: string };
+type OwnedCompany = { _id: Types.ObjectId; name: string; slug: string; status: string; countryCode: string | null };
 
 /** Paid blog posts written by listed companies. Our team approves each one before it goes on the blog. */
 export class CompanyPostService {
@@ -66,6 +77,7 @@ export class CompanyPostService {
     private readonly companies: CompanyService,
     private readonly razorpay: RazorpayOrders | null,
     private readonly seller: Seller,
+    private readonly prices: PriceBook = new PriceBook(),
   ) {}
 
   /** Live or test Razorpay keys; test payments get their own invoice series. */
@@ -80,8 +92,9 @@ export class CompanyPostService {
     const rows = company
       ? await CompanyPostModel.find({ companyId: company._id }, { body: 0 }).sort({ updatedAt: -1, _id: -1 }).limit(200).lean<Array<Omit<CompanyPost, 'body'>>>()
       : [];
+    const book = (await this.prices.get())['company-post'];
     const priceIn = (currency: Currency) => {
-      const total = POST_PRICES[currency];
+      const total = book[currency];
       const taxable = taxableOf(total);
       return { total, taxable, gst: total - taxable, currency };
     };
@@ -89,8 +102,9 @@ export class CompanyPostService {
     return {
       enabled: Boolean(this.razorpay),
       price: priceIn(DEFAULT_CURRENCY),
+      prices: { USD: priceIn('USD'), INR: priceIn('INR') },
       reviewHours: REVIEW_HOURS,
-      company: company ? { name: company.name, slug: company.slug, status: company.status } : null,
+      company: company ? { name: company.name, slug: company.slug, status: company.status, countryCode: company.countryCode } : null,
       posts: rows.map((row) => toDto({ ...row, body: '' })),
     };
   }
@@ -101,7 +115,7 @@ export class CompanyPostService {
     // Checkout may have taken the money while the page closed; ask Razorpay before showing "not paid".
     if (post.status === 'draft' && post.payment?.orderId && this.razorpay) {
       const payments = await this.razorpay.orderPayments(post.payment.orderId).catch(() => []);
-      const paid = payments.find((payment) => PAID_STATUSES.has(payment.status) && paidEnough(payment));
+      const paid = payments.find((payment) => PAID_STATUSES.has(payment.status) && paidEnough(payment, post.payment));
       if (paid) {
         await this.markPaid(post, post.payment.orderId, paid);
         post = await this.find(company, id);
@@ -165,20 +179,30 @@ export class CompanyPostService {
   }
 
   /** Makes a Razorpay order for one post. Checkout then takes the $1. */
-  async checkout(userId: string, id: string, currency: Currency = DEFAULT_CURRENCY): Promise<{ orderId: string; keyId: string; amount: number; currency: string }> {
+  async checkout(
+    userId: string,
+    id: string,
+    currency: Currency = DEFAULT_CURRENCY,
+    buyerCountry: string | null = null,
+  ): Promise<{ orderId: string; keyId: string; amount: number; currency: string }> {
     const company = await this.requireCompany(userId);
     if (company.status !== 'published') throw new HttpError(409, 'LISTING_NOT_LIVE', 'Your listing goes live after our team approves it. You can send a blog post right after that.');
     const razorpay = this.requireRazorpay();
     const post = await this.find(company, id);
     if (post.status !== 'draft') throw new HttpError(409, 'ALREADY_PAID', 'This post is already paid for.');
+    const amount = await this.prices.price('company-post', currency);
+    const country = countryOrNull(buyerCountry);
     const order = await razorpay.createOrder({
-      amount: POST_PRICES[currency],
+      amount,
       currency,
       receipt: `post_${post._id.toString()}`,
       notes: { companyPostId: post._id.toString(), companyId: company._id.toString(), product: 'company-blog-post' },
     });
     // The latest order wins; an older, unpaid one is simply never charged.
-    const saved = await CompanyPostModel.updateOne({ _id: post._id, status: 'draft' }, { $set: { 'payment.orderId': order.id } });
+    const saved = await CompanyPostModel.updateOne(
+      { _id: post._id, status: 'draft' },
+      { $set: { 'payment.orderId': order.id, 'payment.orderAmount': order.amount, 'payment.orderCurrency': order.currency, 'payment.country': country } },
+    );
     if (saved.matchedCount === 0) throw new HttpError(409, 'ALREADY_PAID', 'This post is already paid for.');
     return { orderId: order.id, keyId: razorpay.config.keyId, amount: order.amount, currency: order.currency };
   }
@@ -193,7 +217,7 @@ export class CompanyPostService {
       throw new HttpError(400, 'INVALID_SIGNATURE', 'We could not confirm this payment. If money was taken, contact us and we will sort it out.');
     }
     const payment = await razorpay.getPayment(body.razorpay_payment_id);
-    if (!PAID_STATUSES.has(payment.status) || !paidEnough(payment) || (payment.order_id && payment.order_id !== body.razorpay_order_id)) {
+    if (!PAID_STATUSES.has(payment.status) || !paidEnough(payment, post.payment) || (payment.order_id && payment.order_id !== body.razorpay_order_id)) {
       throw new HttpError(402, 'PAYMENT_NOT_COMPLETE', 'The payment did not go through. You have not been charged.');
     }
     await this.markPaid(post, body.razorpay_order_id, payment);
@@ -294,6 +318,8 @@ export class CompanyPostService {
           'payment.amount': payment.amount,
           'payment.currency': payment.currency || POST_PRICE.currency,
           'payment.paidAt': paidAt,
+          'payment.method': methodOf(payment),
+          'payment.international': Boolean(payment.international ?? payment.card?.international),
           // The 72 hours start now, not when the payment was made, if the page reported it late.
           submittedAt: new Date(),
         },
@@ -328,6 +354,9 @@ export class CompanyPostService {
         igst: intraState ? 0 : gst,
         total: payment.amount,
         currency: payment.currency || POST_PRICE.currency,
+        method: methodOf(payment),
+        international: Boolean(payment.international ?? payment.card?.international),
+        ...(post.payment?.country ? { country: post.payment.country } : {}),
         billedTo: { name: verification?.legalName ?? company?.name ?? 'Company', gstin: buyerGstin, address: verification?.address ?? '' },
         paidAt,
         mode: this.mode,
@@ -358,7 +387,7 @@ export class CompanyPostService {
     const basics = await this.companies.ownedBasics(userId);
     if (!basics) return null;
     const slug = await CompanyModel.findById(basics._id, { slug: 1 }).lean<{ slug: string }>();
-    return { _id: basics._id, name: basics.name, status: basics.status, slug: slug?.slug ?? '' };
+    return { _id: basics._id, name: basics.name, status: basics.status, slug: slug?.slug ?? '', countryCode: basics.countryCode ?? null };
   }
 
   private async requireCompany(userId: string): Promise<OwnedCompany> {

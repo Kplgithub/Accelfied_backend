@@ -15,7 +15,9 @@ export const billingRoutes: FastifyPluginAsyncZod<{ billing: BillingService; aut
 
   app.get('/billing/plans', async (_request, reply) => {
     reply.header('cache-control', 'public, max-age=60, stale-while-revalidate=300');
-    return { plans: await billing.publicPlans() };
+    const [plans, prices] = await Promise.all([billing.publicPlans(), billing.planPrices()]);
+    // `plans` stays in dollars for older websites; `prices` has every item in both currencies.
+    return { plans, prices };
   });
 
   app.get('/me/billing', { onRequest: signedIn }, async (request) => billing.overview(userId(request)));
@@ -23,7 +25,7 @@ export const billingRoutes: FastifyPluginAsyncZod<{ billing: BillingService; aut
   app.post(
     '/me/billing/subscribe',
     { onRequest: signedIn, schema: { body: subscribeBody }, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } },
-    async (request) => billing.subscribe(userId(request), request.body.interval, request.body.currency),
+    async (request) => billing.subscribe(userId(request), request.body.interval, request.body.currency, request.body.buyerCountry ?? null),
   );
 
   app.post('/me/billing/confirm', { onRequest: signedIn, schema: { body: confirmBody } }, async (request, reply) => {

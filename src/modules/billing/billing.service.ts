@@ -20,105 +20,62 @@ import {
 } from './billing.model.js';
 import type { ConfirmBody, VerificationBody } from './billing.schemas.js';
 import { modeOfKey, nextInvoiceNumber, type PaymentMode } from './payment-mode.js';
+import { CURRENCIES, DEFAULT_CURRENCY, PriceBook, type Currency, type Prices } from './price-book.js';
 import type { RazorpayClient, RazorpayPayment, RazorpaySubscription } from './razorpay.js';
 
-export type PlanKey = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly';
+export { CURRENCIES, DEFAULT_CURRENCY, type Currency } from './price-book.js';
 
-/**
- * New payments are charged only in US dollars. Rupee prices stay below for subscriptions
- * and orders that were started in rupees before dollars-only, so their renewals still work.
- */
-export const CURRENCIES = ['USD', 'INR'] as const;
-export type Currency = (typeof CURRENCIES)[number];
-/** The currency of every new payment. */
-export const DEFAULT_CURRENCY: Currency = 'USD';
+export type PlanKey = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly';
+export const PLAN_KEYS: readonly PlanKey[] = ['verified-monthly', 'verified-yearly', 'sponsor-monthly'];
 
 interface PlanDef {
   key: PlanKey;
   product: Product;
   interval: Interval;
   name: string;
-  /** Total charged per currency, GST included, in the smallest unit (cents, paise). */
-  totals: Record<Currency, number>;
-  /** How the plan is described on Razorpay. */
-  description: Record<Currency, string>;
 }
 
-/** Everything a company can pay for. Prices include 18% GST. */
+/** Everything a company can subscribe to. Prices come from the price book (admin Plan and prices). */
 export const PLANS: Record<PlanKey, PlanDef> = {
-  'verified-monthly': {
-    key: 'verified-monthly',
-    product: 'verified',
-    interval: 'monthly',
-    name: 'Verified plan',
-    totals: { USD: 600, INR: 52_000 },
-    description: { USD: '$6 a month, GST included', INR: '₹520 a month, GST included' },
-  },
-  'verified-yearly': {
-    key: 'verified-yearly',
-    product: 'verified',
-    interval: 'yearly',
-    name: 'Verified plan',
-    totals: { USD: 5_900, INR: 499_900 },
-    description: { USD: '$59 a year, GST included', INR: '₹4,999 a year, GST included' },
-  },
-  'sponsor-monthly': {
-    key: 'sponsor-monthly',
-    product: 'sponsor',
-    interval: 'monthly',
-    name: 'Accelfied Sponsored listing',
-    totals: { USD: 2_900, INR: 245_000 },
-    description: { USD: '$29 a month per directory page, GST included', INR: '₹2,450 a month per directory page, GST included' },
-  },
+  'verified-monthly': { key: 'verified-monthly', product: 'verified', interval: 'monthly', name: 'Verified plan' },
+  'verified-yearly': { key: 'verified-yearly', product: 'verified', interval: 'yearly', name: 'Verified plan' },
+  'sponsor-monthly': { key: 'sponsor-monthly', product: 'sponsor', interval: 'monthly', name: 'Accelfied Sponsored listing' },
 };
 const GST_RATE = 0.18;
 /** Charges Razorpay may take before a subscription ends: ten years either way. */
 const TOTAL_COUNT: Record<Interval, number> = { monthly: 120, yearly: 10 };
 
-/** The Verified plan, monthly: $6 a month, 18% GST included. Amounts in cents. */
-export const VERIFIED_PLAN = {
-  name: PLANS['verified-monthly'].name,
-  currency: DEFAULT_CURRENCY,
-  total: PLANS['verified-monthly'].totals[DEFAULT_CURRENCY],
-  gstRate: GST_RATE,
-  /** The part of the price before GST, as the invoice shows it. */
-  get taxable() {
-    return Math.round(this.total / (1 + this.gstRate));
-  },
-  get gst() {
-    return this.total - this.taxable;
-  },
-};
+export type PlanDto = { name: string; taxable: number; gst: number; total: number; gstRate: number; currency: Currency; interval: Interval };
+/** Both periods of the Verified plan in each currency, for the website to show the visitor's one. */
+export type PlanPrices = Record<Currency, Record<Interval, PlanDto>>;
 
-export type PlanDto = { name: string; taxable: number; gst: number; total: number; gstRate: number; currency: string; interval: Interval };
-export const planDto = (key: PlanKey = 'verified-monthly', currency: Currency = DEFAULT_CURRENCY, totalOverride?: number): PlanDto => {
+export const planDto = (key: PlanKey, currency: Currency, total: number): PlanDto => {
   const plan = PLANS[key];
-  const total = totalOverride ?? plan.totals[currency];
   const taxable = Math.round(total / (1 + GST_RATE));
   return { name: plan.name, taxable, gst: total - taxable, total, gstRate: GST_RATE, currency, interval: plan.interval };
 };
 
-const PLAN_PRICES_KEY = 'billing.planPrices';
-
-function formatUsdLabel(cents: number): string {
-  const dollars = cents / 100;
-  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+/** "$6", "$5.50" or "₹4,999", for Razorpay plan descriptions. */
+export function formatAmount(minor: number, currency: Currency): string {
+  const whole = minor / 100;
+  if (currency === 'INR') return `₹${whole.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  return Number.isInteger(whole) ? `$${whole}` : `$${whole.toFixed(2)}`;
 }
 
-function planWithUsdPrice(key: PlanKey, usdCents: number): PlanDef {
-  const base = PLANS[key];
-  if (usdCents === base.totals.USD) return base;
-  const suffix = key === 'verified-yearly' ? 'a year, GST included' : key === 'sponsor-monthly' ? 'a month per directory page, GST included' : 'a month, GST included';
-  return {
-    ...base,
-    totals: { ...base.totals, USD: usdCents },
-    description: { ...base.description, USD: `${formatUsdLabel(usdCents)} ${suffix}` },
-  };
-}
+const describePlan = (key: PlanKey, currency: Currency, total: number) =>
+  `${formatAmount(total, currency)} ${key === 'verified-yearly' ? 'a year' : key === 'sponsor-monthly' ? 'a month per directory page' : 'a month'}, GST included`;
+
+/** A two-letter country code, or nothing. Used to note where a payment came from. */
+export const countryOrNull = (value: string | null | undefined): string | null => (value && /^[A-Z]{2}$/.test(value) ? value : null);
 
 const verifiedPlanKey = (interval: Interval | undefined): PlanKey => (interval === 'yearly' ? 'verified-yearly' : 'verified-monthly');
 const planOf = (subscription: Pick<Subscription, 'product' | 'interval'>): PlanDef =>
   subscription.product === 'sponsor' ? PLANS['sponsor-monthly'] : PLANS[verifiedPlanKey(subscription.interval)];
+
+/** How a payment was made, as Razorpay names it: "upi", "card", "netbanking", "emandate", "wallet". */
+const methodOf = (payment: RazorpayPayment): string => (typeof payment.method === 'string' ? payment.method.slice(0, 20) : '');
+/** A card issued outside India. */
+const internationalOf = (payment: RazorpayPayment): boolean => Boolean(payment.international ?? payment.card?.international);
 
 /** Verified subscriptions; ones made before sponsored places existed have no product. */
 const VERIFIED_ONLY = { product: { $ne: 'sponsor' } } as const;
@@ -135,10 +92,22 @@ export interface BillingDto {
   /** The monthly plan; `plans` has both billing periods. */
   plan: PlanDto;
   plans: Record<Interval, PlanDto>;
-  company: { id: string; name: string; status: string; verified: boolean } | null;
-  subscription: { id: string; status: SubscriptionStatus; interval: Interval; currency: Currency; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
+  /** Both periods in each currency: the website shows rupees in India and dollars elsewhere. */
+  prices: PlanPrices;
+  /** Where the company's head office is (ISO code), the first hint for which currency to show. */
+  company: { id: string; name: string; status: string; verified: boolean; countryCode: string | null } | null;
+  /** `amount`: what each renewal charges (the price when it started); null on older plans. */
+  subscription: {
+    id: string;
+    status: SubscriptionStatus;
+    interval: Interval;
+    currency: Currency;
+    amount: number | null;
+    currentEnd: string | null;
+    cancelAtCycleEnd: boolean;
+  } | null;
   verification: (Omit<Verification, '_id' | 'companyId' | 'submittedAt' | 'decidedAt'> & { submittedAt: string; decidedAt: string | null }) | null;
-  invoices: Array<{ id: string; number: string; description: string; total: number; currency: string; paidAt: string; periodStart: string | null; periodEnd: string | null }>;
+  invoices: Array<{ id: string; number: string; description: string; total: number; currency: string; method: string; paidAt: string; periodStart: string | null; periodEnd: string | null }>;
 }
 
 type Listener = (subscription: Subscription) => Promise<void>;
@@ -150,15 +119,14 @@ export type BillingEvent =
   | { type: 'status'; subscription: Subscription; from: SubscriptionStatus }
   | { type: 'cancel-scheduled'; subscription: Subscription };
 
-type OwnedBasics = { _id: Types.ObjectId; name: string; status: string; verified: boolean };
+type OwnedBasics = { _id: Types.ObjectId; name: string; status: string; verified: boolean; countryCode?: string | null };
 
 /**
  * Razorpay plans cannot change price, so the setting is per plan and price: a new price creates a new plan.
  * The monthly Verified plan keeps the key it had before other plans existed.
  * Test-mode plans do not exist in live mode (and the other way round), so test keys save their plans apart.
  */
-const planSetting = (plan: PlanDef, currency: Currency, testMode: boolean) => {
-  const total = plan.totals[currency];
+const planSetting = (plan: PlanDef, currency: Currency, total: number, testMode: boolean) => {
   const key = plan.key === 'verified-monthly' ? `razorpay.verifiedPlanId.${currency}${total}` : `razorpay.planId.${plan.key}.${currency}${total}`;
   return testMode ? `${key}.test` : key;
 };
@@ -175,6 +143,7 @@ export class BillingService {
     private readonly razorpay: RazorpayClient | null,
     private readonly seller: Seller,
     private readonly planId?: string,
+    readonly prices: PriceBook = new PriceBook(),
   ) {}
 
   private readonly listeners: Listener[] = [];
@@ -211,68 +180,59 @@ export class BillingService {
     return this.mode === 'test';
   }
 
-  /** Current USD prices (in cents) for each plan, with hardcoded defaults as fallback. */
-  async planPrices(): Promise<Record<PlanKey, number>> {
-    const row = await SettingModel.findById(PLAN_PRICES_KEY).lean<{ value?: Partial<Record<PlanKey, number>> }>();
-    const saved = row?.value ?? {};
-    const valid = (key: PlanKey) => {
-      const value = saved[key];
-      return typeof value === 'number' && Number.isInteger(value) && value >= 100 ? value : PLANS[key].totals[DEFAULT_CURRENCY];
-    };
-    return {
-      'verified-monthly': valid('verified-monthly'),
-      'verified-yearly': valid('verified-yearly'),
-      'sponsor-monthly': valid('sponsor-monthly'),
-    };
-  }
-
-  async savePlanPrices(prices: Record<PlanKey, number>): Promise<void> {
-    await SettingModel.updateOne({ _id: PLAN_PRICES_KEY }, { $set: { value: prices } }, { upsert: true });
+  /** Every price in both currencies, from the admin Plan and prices page. */
+  planPrices(): Promise<Prices> {
+    return this.prices.get();
   }
 
   async planFor(key: PlanKey, currency: Currency = DEFAULT_CURRENCY): Promise<PlanDto> {
-    const prices = await this.planPrices();
-    return planDto(key, currency, currency === DEFAULT_CURRENCY ? prices[key] : undefined);
+    return planDto(key, currency, (await this.prices.get())[key][currency]);
   }
 
+  /** Dollar plans, for anything that only knows dollars. */
   async publicPlans(): Promise<Record<PlanKey, PlanDto>> {
-    const prices = await this.planPrices();
-    return {
-      'verified-monthly': planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
-      'verified-yearly': planDto('verified-yearly', DEFAULT_CURRENCY, prices['verified-yearly']),
-      'sponsor-monthly': planDto('sponsor-monthly', DEFAULT_CURRENCY, prices['sponsor-monthly']),
-    };
+    const prices = await this.prices.get();
+    return Object.fromEntries(PLAN_KEYS.map((key) => [key, planDto(key, DEFAULT_CURRENCY, prices[key][DEFAULT_CURRENCY])])) as Record<PlanKey, PlanDto>;
+  }
+
+  async verifiedPrices(): Promise<PlanPrices> {
+    const prices = await this.prices.get();
+    const both = (currency: Currency) => ({
+      monthly: planDto('verified-monthly', currency, prices['verified-monthly'][currency]),
+      yearly: planDto('verified-yearly', currency, prices['verified-yearly'][currency]),
+    });
+    return { USD: both('USD'), INR: both('INR') };
   }
 
   /** What the admin sees on the plan settings page. Secrets are never returned. */
   async settingsForAdmin() {
-    const keys = Object.keys(PLANS) as PlanKey[];
-    const prices = await this.planPrices();
-    const settingIds = keys.map((key) => planSetting(planWithUsdPrice(key, prices[key]), DEFAULT_CURRENCY, this.testMode));
-    const stored = await SettingModel.find({ _id: { $in: settingIds } }).lean<Array<{ _id: string; value?: string }>>();
-    const storedId = (key: PlanKey, currency: Currency = DEFAULT_CURRENCY) =>
-      stored.find((row) => row._id === planSetting(planWithUsdPrice(key, prices[key]), currency, this.testMode))?.value ?? '';
+    const [prices, history] = await Promise.all([this.prices.get(), this.prices.history()]);
+    const pairs = PLAN_KEYS.flatMap((key) => CURRENCIES.map((currency) => ({ key, currency, setting: planSetting(PLANS[key], currency, prices[key][currency], this.testMode) })));
+    const stored = await SettingModel.find({ _id: { $in: pairs.map((pair) => pair.setting) } }).lean<Array<{ _id: string; value?: string }>>();
+    const storedId = (setting: string) => stored.find((row) => row._id === setting)?.value ?? '';
     const keyId = this.razorpay?.config.keyId ?? '';
+    const monthlyUsd = pairs.find((pair) => pair.key === 'verified-monthly' && pair.currency === DEFAULT_CURRENCY)!;
     return {
       enabled: this.enabled,
       mode: keyId.startsWith('rzp_live_') ? 'live' : keyId ? 'test' : 'off',
       keyId: keyId ? `${keyId.slice(0, 12)}…` : '',
       webhookConfigured: Boolean(this.razorpay?.config.webhookSecret),
-      planId: this.planId ?? storedId('verified-monthly'),
-      plan: planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
-      // Only the dollar plans: nothing new is charged in rupees.
-      plans: keys.map((key) => ({
+      planId: this.planId ?? storedId(monthlyUsd.setting),
+      plan: planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly'][DEFAULT_CURRENCY]),
+      plans: pairs.map(({ key, currency, setting }) => ({
         key,
         product: PLANS[key].product,
-        ...planDto(key, DEFAULT_CURRENCY, prices[key]),
-        planId: key === 'verified-monthly' && this.planId ? this.planId : storedId(key, DEFAULT_CURRENCY),
+        ...planDto(key, currency, prices[key][currency]),
+        planId: key === 'verified-monthly' && currency === DEFAULT_CURRENCY && this.planId ? this.planId : storedId(setting),
       })),
+      prices,
+      priceChanges: history,
       seller: this.seller,
     };
   }
 
   async overview(userId: string): Promise<BillingDto> {
-    const [company, prices] = await Promise.all([this.ownedCompany(userId, false), this.planPrices()]);
+    const [company, prices] = await Promise.all([this.ownedCompany(userId, false), this.verifiedPrices()]);
     const [subscription, verification, invoices] = company
       ? await Promise.all([
           this.latestSubscription(company._id),
@@ -293,18 +253,19 @@ export class BillingService {
     return {
       enabled: this.enabled,
       keyId: this.razorpay?.config.keyId ?? null,
-      plan: planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
-      plans: {
-        monthly: planDto('verified-monthly', DEFAULT_CURRENCY, prices['verified-monthly']),
-        yearly: planDto('verified-yearly', DEFAULT_CURRENCY, prices['verified-yearly']),
-      },
-      company: company ? { id: company._id.toString(), name: company.name, status: company.status, verified: company.verified } : null,
+      plan: prices[DEFAULT_CURRENCY].monthly,
+      plans: prices[DEFAULT_CURRENCY],
+      prices,
+      company: company
+        ? { id: company._id.toString(), name: company.name, status: company.status, verified: company.verified, countryCode: company.countryCode ?? null }
+        : null,
       subscription: current
         ? {
             id: current.razorpayId,
             status: current.status,
             interval: current.interval ?? 'monthly',
             currency: current.currency ?? DEFAULT_CURRENCY,
+            amount: typeof current.amount === 'number' ? current.amount : null,
             currentEnd: current.currentEnd?.toISOString() ?? null,
             cancelAtCycleEnd: current.cancelAtCycleEnd,
           }
@@ -328,6 +289,7 @@ export class BillingService {
         description: invoice.description,
         total: invoice.total,
         currency: invoice.currency ?? 'INR',
+        method: invoice.method ?? '',
         paidAt: invoice.paidAt.toISOString(),
         periodStart: invoice.periodStart?.toISOString() ?? null,
         periodEnd: invoice.periodEnd?.toISOString() ?? null,
@@ -336,7 +298,12 @@ export class BillingService {
   }
 
   /** Starts a subscription; the website then opens Razorpay Checkout with its id. */
-  async subscribe(userId: string, interval: Interval = 'monthly', currency: Currency = DEFAULT_CURRENCY): Promise<{ subscriptionId: string; keyId: string }> {
+  async subscribe(
+    userId: string,
+    interval: Interval = 'monthly',
+    currency: Currency = DEFAULT_CURRENCY,
+    buyerCountry: string | null = null,
+  ): Promise<{ subscriptionId: string; keyId: string }> {
     const razorpay = this.requireRazorpay();
     const company = await this.ownedCompany(userId, true);
     if (company.status !== 'published') throw conflict('Your listing must be live before you can join the Verified plan.');
@@ -344,10 +311,12 @@ export class BillingService {
     if (current && PAYING_STATUSES.includes(current.status)) throw conflict('Your company is already on the Verified plan.');
     // Reuse a subscription that was created but never paid, so retries do not pile up.
     this.emit({ type: 'checkout-started', companyId: company._id, userId });
+    // Only while its price is still the current one: after a price change the next checkout gets the new price.
     if (current?.status === 'created' && (current.interval ?? 'monthly') === interval && (current.currency ?? DEFAULT_CURRENCY) === currency) {
-      return { subscriptionId: current.razorpayId, keyId: razorpay.config.keyId };
+      const price = (await this.prices.get())[verifiedPlanKey(interval)][currency];
+      if (current.amount === undefined || current.amount === price) return { subscriptionId: current.razorpayId, keyId: razorpay.config.keyId };
     }
-    return this.startSubscription(company._id, userId, verifiedPlanKey(interval), currency);
+    return this.startSubscription(company._id, userId, verifiedPlanKey(interval), currency, undefined, buyerCountry);
   }
 
   /** Creates a Razorpay subscription for one of our plans and records it. Checkout then takes the first payment. */
@@ -357,12 +326,21 @@ export class BillingService {
     key: PlanKey,
     currency: Currency = DEFAULT_CURRENCY,
     page?: { pageKey: string; pageLabel: string },
+    buyerCountry: string | null = null,
   ): Promise<{ subscriptionId: string; keyId: string }> {
     const razorpay = this.requireRazorpay();
-    const prices = await this.planPrices();
-    const plan = planWithUsdPrice(key, prices[key]);
-    const notes: Record<string, string> = { companyId: companyId.toString(), userId, plan: key, currency, ...(page ? { page: page.pageKey } : {}) };
-    const subscription = await razorpay.createSubscription(await this.ensurePlan(plan, currency), TOTAL_COUNT[plan.interval], notes);
+    const plan = PLANS[key];
+    const amount = (await this.prices.get())[key][currency];
+    const country = countryOrNull(buyerCountry);
+    const notes: Record<string, string> = {
+      companyId: companyId.toString(),
+      userId,
+      plan: key,
+      currency,
+      ...(page ? { page: page.pageKey } : {}),
+      ...(country ? { country } : {}),
+    };
+    const subscription = await razorpay.createSubscription(await this.ensurePlan(plan, currency, amount), TOTAL_COUNT[plan.interval], notes);
     await SubscriptionModel.create({
       companyId,
       userId,
@@ -373,6 +351,8 @@ export class BillingService {
       product: plan.product,
       interval: plan.interval,
       currency,
+      amount,
+      ...(country ? { country } : {}),
       ...page,
       mode: this.mode,
     });
@@ -564,6 +544,9 @@ export class BillingService {
         igst: intraState ? 0 : gst,
         total: payment.amount,
         currency: payment.currency || local.currency || DEFAULT_CURRENCY,
+        method: methodOf(payment),
+        international: internationalOf(payment),
+        ...(local.country ? { country: local.country } : {}),
         billedTo: {
           name: verification?.legalName ?? company?.name ?? 'Company',
           gstin: buyerGstin,
@@ -608,17 +591,17 @@ export class BillingService {
   }
 
   /** The Razorpay plan id for one of our plans, made on first use. RAZORPAY_PLAN_ID overrides the monthly Verified plan. */
-  private async ensurePlan(plan: PlanDef, currency: Currency): Promise<string> {
-    // RAZORPAY_PLAN_ID is an old dollar plan; rupee payments always use our own.
-    if (plan.key === 'verified-monthly' && currency === DEFAULT_CURRENCY && this.planId) return this.planId;
-    const setting = planSetting(plan, currency, this.testMode);
+  private async ensurePlan(plan: PlanDef, currency: Currency, amount: number): Promise<string> {
+    // RAZORPAY_PLAN_ID is an old $6 plan; any other price or currency uses our own.
+    if (plan.key === 'verified-monthly' && currency === DEFAULT_CURRENCY && amount === 600 && this.planId) return this.planId;
+    const setting = planSetting(plan, currency, amount, this.testMode);
     const saved = await SettingModel.findById(setting).lean<{ value?: string }>();
     if (saved?.value) return saved.value;
     const created = await this.requireRazorpay().createPlan({
       name: plan.name,
-      amount: plan.totals[currency],
+      amount,
       currency,
-      description: plan.description[currency],
+      description: describePlan(plan.key, currency, amount),
       period: plan.interval,
     });
     // Two first payments at once could both create a plan; the first id saved wins and the other plan is never used.

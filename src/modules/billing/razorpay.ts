@@ -23,6 +23,10 @@ export interface RazorpayPayment {
   currency: string;
   status: string;
   created_at: number;
+  /** upi, card, netbanking, emandate, wallet. */
+  method?: string;
+  international?: boolean;
+  card?: { international?: boolean } | null;
 }
 
 /** The few Razorpay API calls the Verified plan needs. */

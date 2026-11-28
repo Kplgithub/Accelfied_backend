@@ -38,6 +38,7 @@ import { adminLeadGroupRoutes } from '../lead-groups/lead-groups.routes.js';
 import { adminPaymentActivityRoutes } from '../payment-activity/payment-activity.routes.js';
 import type { PaymentActivityService } from '../payment-activity/payment-activity.service.js';
 import { adminCompanyJourneyRoutes } from '../company-journeys/company-journey.routes.js';
+import { adminCurrencyPreviewRoutes } from '../billing/currency-preview.js';
 import { adminVerifiedApprovalsRoutes } from '../verified-approvals/verified-approvals.routes.js';
 import { VerifiedApprovalsService } from '../verified-approvals/verified-approvals.service.js';
 
@@ -64,6 +65,9 @@ interface AdminApiDeps {
   homeShowcase: HomeShowcaseService;
   journey?: JourneyService;
   paymentActivity: PaymentActivityService;
+  /** Signs "see the site as a visitor from this country" links (WEBSITE_REVALIDATE_SECRET). */
+  previewSecret?: string;
+  websiteUrl?: string;
 }
 
 /**
@@ -112,6 +116,7 @@ export const adminApi: FastifyPluginAsync<AdminApiDeps> = async (app, deps) => {
   await app.register(adminPaymentActivityRoutes, { activity: deps.paymentActivity });
   await app.register(adminVerifiedApprovalsRoutes, { approvals: new VerifiedApprovalsService() });
   await app.register(adminCompanyJourneyRoutes);
+  await app.register(adminCurrencyPreviewRoutes, { secret: deps.previewSecret, websiteUrl: deps.websiteUrl ?? 'http://localhost:3000' });
   // Paid places at the top of directory pages, for the plan settings page.
   app.get('/sponsorships', async () => ({ items: await deps.sponsorships.listActive() }));
 };

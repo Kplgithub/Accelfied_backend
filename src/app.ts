@@ -212,6 +212,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     companies,
     options.razorpay ? new RazorpayOrders(options.razorpay, options.razorpayFetch) : null,
     options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' },
+    billing.prices,
   );
   const team = new TeamService();
   const reports = new ReviewReportService(reviews);
@@ -420,6 +421,8 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(adminApi, {
         prefix: '/admin',
         apiKey: env.ADMIN_API_KEY,
+        previewSecret: env.WEBSITE_REVALIDATE_SECRET,
+        websiteUrl: env.WEBSITE_URL,
         auth: services.auth,
         companies: services.companies,
         reviews: services.reviews,

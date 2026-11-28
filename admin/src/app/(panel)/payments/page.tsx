@@ -6,7 +6,7 @@ import { Card, Empty, param, QueryPager, readPage, serial } from '@/components/u
 import { adminGet } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatCents, formatCount, formatDateTime } from '@/lib/format';
-import type { Page, PaymentAttemptDetail, PaymentAttemptRow, PaymentListFilter, PaymentPlanRow, PaymentRange, PaymentSummary } from '@/lib/types';
+import type { Page, PaymentAttemptDetail, PaymentAttemptRow, PaymentListFilter, PaymentMethod, PaymentPlanRow, PaymentRange, PaymentRegion, PaymentSummary } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Payments' };
 
@@ -20,6 +20,40 @@ const RANGES: Array<{ value: PaymentRange; label: string }> = [
 const FILTERS: PaymentListFilter[] = ['all', 'paid', 'failed', 'open'];
 const FILTER_LABEL: Record<PaymentListFilter, string> = { all: 'All', paid: 'Paid', failed: 'Failed', open: 'Pressed Pay, not paid' };
 const PLAN_ROWS: PaymentPlanRow[] = ['verified-monthly', 'verified-yearly', 'sponsor-monthly', 'blog-post'];
+const REGIONS: Array<{ value: PaymentRegion; label: string }> = [
+  { value: 'all', label: 'All countries' },
+  { value: 'in', label: 'India' },
+  { value: 'abroad', label: 'Outside India' },
+];
+const METHOD: Record<PaymentMethod, { label: string; bar: string }> = {
+  'upi-autopay': { label: 'UPI Autopay', bar: 'bg-success' },
+  upi: { label: 'UPI (one time)', bar: 'bg-success/70' },
+  card: { label: 'Card', bar: 'bg-accent' },
+  netbanking: { label: 'Netbanking', bar: 'bg-ink-soft' },
+  other: { label: 'Other (wallet)', bar: 'bg-saffron' },
+  unknown: { label: 'Not recorded', bar: 'bg-line-strong' },
+};
+const METHODS = Object.keys(METHOD) as PaymentMethod[];
+
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+/** "IN" → "India"; '' → payments made before countries were noted. */
+function countryName(code: string | null | undefined): string {
+  if (!code) return 'Not recorded';
+  try {
+    return regionNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+/** "IN" → 🇮🇳 */
+const flag = (code: string | null | undefined) => (code && /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '🌍');
+/** "₹520" and "$6", without trailing zeros. */
+const whole = (minor: number, currency: 'USD' | 'INR') => formatCents(minor, currency).replace(/\.00$/, '');
+/** "₹9,360 · $54", leaving out a currency with nothing in it. */
+function both(totals: { USD: number; INR: number }): string {
+  const parts = [totals.INR ? whole(totals.INR, 'INR') : '', totals.USD ? whole(totals.USD, 'USD') : ''].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '0';
+}
 
 const PLAN: Record<PaymentPlanRow, { name: string; per: string; tone: string; bar: string }> = {
   'verified-monthly': { name: 'Verified · monthly', per: 'a month', tone: 'bg-accent-tint text-accent-strong', bar: 'bg-accent' },
@@ -72,17 +106,36 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
   const q = param(params, 'q');
   const open = param(params, 'open', 40);
   const page = readPage(params);
-  const keep = { range: range === 'month' ? undefined : range, status: status === 'all' ? undefined : status, plan, q };
+  const region = REGIONS.find((r) => r.value === params.region)?.value ?? 'all';
+  const currency = params.currency === 'INR' || params.currency === 'USD' ? params.currency : undefined;
+  const method = METHODS.find((m) => m === params.method);
+  const countryParam = param(params, 'country', 4).toUpperCase();
+  const country = /^([A-Z]{2}|NONE)$/.test(countryParam) ? countryParam : undefined;
+  const keep = {
+    range: range === 'month' ? undefined : range,
+    region: region === 'all' ? undefined : region,
+    status: status === 'all' ? undefined : status,
+    plan,
+    q,
+    currency,
+    country,
+    method,
+  };
 
   const [summary, list, detail] = await Promise.all([
-    adminGet<PaymentSummary>('/payment-activity/summary', { range }),
-    adminGet<Page<PaymentAttemptRow>>('/payment-activity/attempts', { status, plan, q, page, limit: PER_PAGE }),
+    adminGet<PaymentSummary>('/payment-activity/summary', { range, region }),
+    adminGet<Page<PaymentAttemptRow>>('/payment-activity/attempts', { status, plan, q, currency, country, method, page, limit: PER_PAGE }),
     open ? adminGet<PaymentAttemptDetail>(`/payment-activity/attempts/${encodeURIComponent(open)}`).catch(() => null) : null,
   ]);
-  const usd = (cents: number) => formatCents(cents, 'USD').replace(/\.00$/, '');
+  const usd = (cents: number) => whole(cents, 'USD');
+  const inr = (paise: number) => whole(paise, 'INR');
   const change = summary.revenue.previous === null ? null : summary.revenue.total - summary.revenue.previous;
+  const changeInr = summary.revenue.previousInr === null ? null : summary.revenue.inr - summary.revenue.previousInr;
   const previousLabel = range === 'month' ? 'last month' : range === 'today' ? 'yesterday' : 'the 7 days before';
-  const maxRevenue = Math.max(1, ...summary.plans.map((p) => p.revenue));
+  // Bars compare plans within one currency at a time: the bigger of the two shares.
+  const maxRevenue = { USD: Math.max(1, ...summary.plans.map((p) => p.revenueBy.USD)), INR: Math.max(1, ...summary.plans.map((p) => p.revenueBy.INR)) };
+  const share = (p: PaymentSummary['plans'][number]) => Math.max(p.revenueBy.USD / maxRevenue.USD, p.revenueBy.INR / maxRevenue.INR);
+  const totalPaid = Math.max(1, summary.paid.payments);
   const pct = (part: number) => (summary.funnel.pressed ? `${Math.round((part / summary.funnel.pressed) * 100)}%` : '0%');
 
   return (
@@ -90,7 +143,8 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
       <header className="mb-5">
         <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Payments</h1>
         <p className="mt-1 max-w-3xl text-ink-soft">
-          Who bought which plan, how much each plan brought in, and every payment attempt: who pressed Pay, who failed and who paid. Click any row to see its full timeline.
+          Who bought which plan, how much came from India (₹) and from abroad ($), by which method, and every payment attempt: who pressed Pay, who failed and who
+          paid. Click any row to see its full timeline.
         </p>
       </header>
 
@@ -107,33 +161,139 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
             </Link>
           ))}
         </nav>
+        <nav aria-label="Where from" className="flex rounded-full bg-surface p-1 ring-1 ring-line">
+          {REGIONS.map((r) => (
+            <Link
+              key={r.value}
+              href={href({ ...keep, region: r.value === 'all' ? undefined : r.value })}
+              aria-current={r.value === region ? 'page' : undefined}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${r.value === region ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+            >
+              {r.label}
+            </Link>
+          ))}
+        </nav>
         <p className="text-xs text-ink-faint">
-          {summary.from ? `${istDay.format(new Date(summary.from))} to ${istDay.format(new Date(summary.to))} (IST)` : 'Since the first payment'} · Amounts in $, GST included
+          {summary.from ? `${istDay.format(new Date(summary.from))} to ${istDay.format(new Date(summary.to))} (IST)` : 'Since the first payment'} · GST included · ₹ and $
+          are counted separately, never converted
         </p>
       </div>
 
       <div className="mb-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={range === 'all' ? 'Revenue, all time' : 'Revenue in this period'} value={usd(summary.revenue.total)}>
+        <Kpi label="Revenue in ₹ (rupees)" value={inr(summary.revenue.inr)}>
+          {changeInr !== null && (
+            <>
+              <span className={`font-semibold ${changeInr >= 0 ? 'text-success' : 'text-danger'}`}>
+                {changeInr >= 0 ? '+' : '−'}
+                {inr(Math.abs(changeInr))}
+              </span>{' '}
+              vs {previousLabel} ·{' '}
+            </>
+          )}
+          {formatCount(summary.revenue.payments.INR)} {summary.revenue.payments.INR === 1 ? 'payment' : 'payments'}
+        </Kpi>
+        <Kpi label="Revenue in $ (dollars)" value={usd(summary.revenue.total)}>
           {change !== null && (
             <>
               <span className={`font-semibold ${change >= 0 ? 'text-success' : 'text-danger'}`}>
                 {change >= 0 ? '+' : '−'}
                 {usd(Math.abs(change))}
               </span>{' '}
-              vs {previousLabel}
+              vs {previousLabel} ·{' '}
             </>
           )}
-          {summary.revenue.inr > 0 && <span className="block">+ {formatCents(summary.revenue.inr, 'INR')} older rupee payments</span>}
-        </Kpi>
-        <Kpi label="Paid payments" value={formatCount(summary.paid.payments)}>
-          from {formatCount(summary.paid.companies)} {summary.paid.companies === 1 ? 'company' : 'companies'}
+          {formatCount(summary.revenue.payments.USD)} {summary.revenue.payments.USD === 1 ? 'payment' : 'payments'} · {formatCount(summary.paid.companies)}{' '}
+          {summary.paid.companies === 1 ? 'company' : 'companies'} paid in all
         </Kpi>
         <Kpi label="Pressed Pay, did not pay" value={formatCount(summary.notPaid)}>
           {formatCount(summary.remindersActive)} getting the daily reminder
         </Kpi>
         <Kpi label="Failed payments" value={formatCount(summary.failed)}>
-          card declined or refused
+          declined, cancelled or UPI timed out
         </Kpi>
+      </div>
+
+      <h2 className="mb-3 font-display text-xl font-semibold text-ink">Where payments come from</h2>
+      <div className="mb-7 grid grid-cols-1 gap-3 lg:grid-cols-[1.25fr_1fr_1fr]">
+        <Card>
+          <h3 className="text-sm font-semibold text-ink">By country</h3>
+          <p className="mb-2 text-xs text-ink-faint">Paid payments, by where the company paid from</p>
+          {summary.byCountry.length === 0 ? (
+            <p className="py-3 text-sm text-ink-faint">No payments in this period.</p>
+          ) : (
+            <ul className="divide-y divide-dashed divide-line">
+              {summary.byCountry.slice(0, 8).map((row) => (
+                <li key={row.country || 'none'} className="grid grid-cols-[22px_1fr_auto] items-center gap-2 py-2 text-sm">
+                  <span aria-hidden="true">{flag(row.country)}</span>
+                  <div className="min-w-0">
+                    <Link href={href({ ...keep, country: row.country || 'NONE', status: 'paid' })} className="font-semibold text-ink hover:text-accent">
+                      {countryName(row.country)}
+                    </Link>
+                    <p className="text-xs text-ink-faint">
+                      {formatCount(row.payments)} {row.payments === 1 ? 'payment' : 'payments'} · {formatCount(row.companies)} {row.companies === 1 ? 'company' : 'companies'}
+                    </p>
+                    <Bar width={row.payments / totalPaid} tone={row.country === 'IN' ? 'bg-saffron' : 'bg-accent'} />
+                  </div>
+                  <p className="text-right font-semibold text-ink tabular-nums">
+                    {both(row.totals)}
+                    <span className="block text-xs font-normal text-ink-faint">{Math.round((row.payments / totalPaid) * 100)}%</span>
+                  </p>
+                </li>
+              ))}
+              {summary.byCountry.length > 8 && (
+                <li className="py-2 text-xs text-ink-faint">and {summary.byCountry.length - 8} more {summary.byCountry.length - 8 === 1 ? 'country' : 'countries'}</li>
+              )}
+            </ul>
+          )}
+        </Card>
+        <Card>
+          <h3 className="text-sm font-semibold text-ink">By currency</h3>
+          <p className="mb-3 text-xs text-ink-faint">Each currency is its own total</p>
+          <div className="flex gap-6">
+            {(['INR', 'USD'] as const).map((c) => (
+              <Link key={c} href={href({ ...keep, currency: c, status: 'paid' })} className="group">
+                <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${c === 'INR' ? 'bg-saffron-tint text-saffron-ink' : 'bg-accent-tint text-accent-strong'}`}>{c}</span>
+                <span className="mt-1 block font-display text-2xl font-semibold text-ink tabular-nums group-hover:text-accent">
+                  {c === 'INR' ? inr(summary.revenue.inr) : usd(summary.revenue.total)}
+                </span>
+                <span className="text-xs text-ink-soft">{formatCount(summary.revenue.payments[c])} paid</span>
+              </Link>
+            ))}
+          </div>
+          <ul className="mt-3 divide-y divide-dashed divide-line text-sm">
+            {summary.plans.map((row) => (
+              <li key={row.key} className="flex justify-between gap-3 py-2">
+                <span className="font-medium text-ink">{PLAN[row.key].name}</span>
+                <span className="font-semibold text-ink tabular-nums">{both(row.revenueBy)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card>
+          <h3 className="text-sm font-semibold text-ink">By payment method</h3>
+          <p className="mb-2 text-xs text-ink-faint">How companies paid</p>
+          {summary.byMethod.length === 0 ? (
+            <p className="py-3 text-sm text-ink-faint">No payments in this period.</p>
+          ) : (
+            <ul className="divide-y divide-dashed divide-line">
+              {summary.byMethod.map((row) => (
+                <li key={row.method} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <Link href={href({ ...keep, method: row.method, status: 'paid' })} className="font-semibold text-ink hover:text-accent">
+                      {METHOD[row.method].label}
+                    </Link>
+                    <p className="text-xs text-ink-faint">
+                      {formatCount(row.payments)} {row.payments === 1 ? 'payment' : 'payments'}
+                      {row.international > 0 && ` (${formatCount(row.international)} international)`}
+                    </p>
+                    <Bar width={row.payments / totalPaid} tone={METHOD[row.method].bar} />
+                  </div>
+                  <span className="font-semibold text-ink tabular-nums">{both(row.totals)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
 
       <h2 className="mb-3 font-display text-xl font-semibold text-ink">Plan-wise</h2>
@@ -141,16 +301,21 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
         {summary.plans.map((row) => (
           <Card key={row.key}>
             <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${PLAN[row.key].tone}`}>{PLAN[row.key].name}</span>
-            <p className="mt-3 font-display text-3xl font-semibold text-ink tabular-nums">{usd(row.revenue)}</p>
+            <p className="mt-3 font-display text-3xl font-semibold text-ink tabular-nums">
+              {inr(row.revenueBy.INR)} <span className="text-lg text-ink-faint">+ {usd(row.revenueBy.USD)}</span>
+            </p>
             <p className="text-xs text-ink-faint">
-              {usd(row.price)} {PLAN[row.key].per}
+              {inr(row.prices.INR)} or {usd(row.prices.USD)} {PLAN[row.key].per}
             </p>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-paper-deep" aria-hidden="true">
-              <div className={`h-full rounded-full ${PLAN[row.key].bar}`} style={{ width: `${Math.round((row.revenue / maxRevenue) * 100)}%` }} />
+              <div className={`h-full rounded-full ${PLAN[row.key].bar}`} style={{ width: `${Math.round(share(row) * 100)}%` }} />
             </div>
-            <div className="mt-3 flex justify-between border-t border-dashed border-line pt-2.5 text-xs text-ink-soft">
+            <div className="mt-3 flex justify-between gap-2 border-t border-dashed border-line pt-2.5 text-xs text-ink-soft">
               <span>
-                Bought by <b className="text-ink">{formatCount(row.companies)}</b>
+                Bought by <b className="text-ink">{formatCount(row.companies)}</b>{' '}
+                <span className="text-ink-faint">
+                  ({formatCount(row.paymentsBy.INR)} in ₹ · {formatCount(row.paymentsBy.USD)} in $)
+                </span>
               </span>
               {row.key === 'blog-post' ? (
                 <span>
@@ -182,7 +347,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-display text-xl font-semibold text-ink">All payments</h2>
         <form action="/payments" role="search" className="flex gap-2">
-          {Object.entries({ range: keep.range, status: keep.status, plan }).map(([key, value]) => (value ? <input key={key} type="hidden" name={key} value={value} /> : null))}
+          {Object.entries({ range: keep.range, region: keep.region, status: keep.status, plan, currency, country, method }).map(([key, value]) => (value ? <input key={key} type="hidden" name={key} value={value} /> : null))}
           <input
             name="q"
             type="search"
@@ -220,16 +385,45 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
             ))}
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2.5 text-xs">
+          <span className="mr-1 font-medium text-ink-faint">Currency</span>
+          {[undefined, 'INR', 'USD'].map((c) => (
+            <Link
+              key={c ?? 'any'}
+              href={href({ ...keep, currency: c })}
+              aria-current={c === currency ? 'page' : undefined}
+              className={`rounded-full px-2.5 py-1 font-medium ${c === currency ? 'bg-accent text-white' : 'text-ink-soft ring-1 ring-line hover:text-ink'}`}
+            >
+              {c === 'INR' ? '₹ rupees' : c === 'USD' ? '$ dollars' : 'Both'}
+            </Link>
+          ))}
+          <span className="mr-1 ml-3 font-medium text-ink-faint">Paid by</span>
+          {[undefined, ...METHODS].map((m) => (
+            <Link
+              key={m ?? 'any'}
+              href={href({ ...keep, method: m })}
+              aria-current={m === method ? 'page' : undefined}
+              className={`rounded-full px-2.5 py-1 font-medium ${m === method ? 'bg-accent text-white' : 'text-ink-soft ring-1 ring-line hover:text-ink'}`}
+            >
+              {m ? METHOD[m].label : 'Any'}
+            </Link>
+          ))}
+          {country && (
+            <Link href={href({ ...keep, country: undefined })} className="ml-3 rounded-full bg-accent px-2.5 py-1 font-medium text-white">
+              {flag(country === 'NONE' ? '' : country)} {countryName(country === 'NONE' ? '' : country)} ✕
+            </Link>
+          )}
+        </div>
         {list.items.length === 0 ? (
           <div className="p-6">
-            <Empty>{q || plan || status !== 'all' ? 'No payments match these filters.' : 'No payment attempts yet. They show here as soon as a company presses a Pay button.'}</Empty>
+            <Empty>{q || plan || currency || method || country || status !== 'all' ? 'No payments match these filters.' : 'No payment attempts yet. They show here as soon as a company presses a Pay button.'}</Empty>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-cards w-full min-w-[920px] text-left text-sm">
+            <table className="table-cards w-full min-w-[1040px] text-left text-sm">
               <thead className="border-b border-line bg-paper text-ink-faint">
                 <tr>
-                  {['#', 'Company', 'Plan', 'Status', 'Amount', 'Last update (IST)', 'Reminders', ''].map((label, index) => (
+                  {['#', 'Company', 'Plan', 'Status', 'Country · paid by', 'Amount', 'Last update (IST)', 'Reminders', ''].map((label, index) => (
                     <th key={label || index} scope="col" className={`px-4 py-3 font-medium ${label === 'Amount' ? 'text-right' : ''}`}>
                       {label}
                     </th>
@@ -252,6 +446,18 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
                       <td data-label="Plan" className="max-w-[240px] px-4 py-3">{planLine(row)}</td>
                       <td data-label="Status" className="px-4 py-3">
                         <StatusPill status={row.status} renewals={row.paidCount > 1 ? row.paidCount - 1 : 0} />
+                      </td>
+                      <td data-label="Country · paid by" className="px-4 py-3 text-sm whitespace-nowrap text-ink-soft">
+                        {row.country ? (
+                          <>
+                            <span aria-hidden="true">{flag(row.country)}</span> {countryName(row.country)}
+                          </>
+                        ) : (
+                          <span className="text-ink-faint">Not recorded</span>
+                        )}
+                        <span className="block text-xs text-ink-faint">
+                          {row.method ? `${METHOD[row.method].label}${row.method === 'card' && row.international ? ' (international)' : ''}` : row.status === 'paid' ? 'Not recorded' : 'Not chosen'}
+                        </span>
                       </td>
                       <td data-label="Amount" className="px-4 py-3 text-right tabular-nums">
                         {formatCents(row.status === 'paid' ? row.paidTotal : row.amount, row.currency)}
@@ -276,6 +482,14 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
 
       {open && <Drawer detail={detail} closeHref={href({ ...keep, page: page > 1 ? String(page) : undefined })} />}
     </>
+  );
+}
+
+function Bar({ width, tone }: { width: number; tone: string }) {
+  return (
+    <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-paper-deep" aria-hidden="true">
+      <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, Math.round(width * 100))}%` }} />
+    </span>
   );
 }
 
@@ -353,6 +567,11 @@ function Drawer({ detail, closeHref }: { detail: PaymentAttemptDetail | null; cl
                   label={detail.invoices.length > 1 ? 'Latest invoice' : 'Invoice'}
                   value={detail.invoices[0]?.number ?? 'None yet'}
                   sub={detail.invoices[0] ? `Razorpay ${detail.invoices[0].razorpayPaymentId}` : detail.ref}
+                />
+                <Fact
+                  label="Country · paid by"
+                  value={detail.country ? `${flag(detail.country)} ${countryName(detail.country)}` : 'Not recorded'}
+                  sub={detail.method ? `${METHOD[detail.method].label}${detail.international ? ', international card' : ''}` : detail.currency === 'INR' ? 'Rupees' : 'Dollars'}
                 />
                 <Fact label="Times the window opened" value={String(tries)} sub={`${detail.failures} failed${detail.paidCount ? `, ${detail.paidCount} paid` : ''}`} />
                 <Fact

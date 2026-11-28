@@ -16,6 +16,9 @@ export interface RazorpayOrderPayment {
   currency: string;
   status: string;
   created_at: number;
+  method?: string;
+  international?: boolean;
+  card?: { international?: boolean } | null;
 }
 
 /** One-time payments through Razorpay Orders, with the same keys as the Verified plan. */
