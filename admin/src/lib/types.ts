@@ -339,3 +339,57 @@ export interface ContactMessage {
   status: 'new' | 'done';
   createdAt: string;
 }
+
+// ---- Payments page ----
+
+export type PaymentRange = 'today' | '7d' | 'month' | 'all';
+export type PaymentPlanRow = 'verified-monthly' | 'verified-yearly' | 'sponsor-monthly' | 'blog-post';
+export type PaymentListFilter = 'all' | 'paid' | 'failed' | 'open';
+
+export interface PaymentSummary {
+  range: PaymentRange;
+  from: string | null;
+  to: string;
+  revenue: { total: number; previous: number | null; inr: number };
+  paid: { payments: number; companies: number };
+  notPaid: number;
+  failed: number;
+  remindersActive: number;
+  plans: Array<{ key: PaymentPlanRow; price: number; revenue: number; payments: number; companies: number; activeNow: number }>;
+  funnel: { pressed: number; failedOnce: number; closed: number; paid: number };
+  counts: Record<PaymentListFilter, number>;
+}
+
+export interface PaymentReminder {
+  status: string;
+  sendCount: number;
+  nextSendAt: string | null;
+  lastSentAt: string | null;
+}
+
+export interface PaymentAttemptRow {
+  _id: string;
+  ref: string;
+  product: 'verified' | 'sponsor' | 'blog-post';
+  interval?: 'monthly' | 'yearly';
+  label: string;
+  amount: number;
+  currency: string;
+  status: 'started' | 'closed' | 'failed' | 'paid';
+  opens: number;
+  failures: number;
+  lastError: string;
+  paidCount: number;
+  paidTotal: number;
+  startedAt: string;
+  paidAt?: string | null;
+  lastEventAt: string;
+  company: { slug: string; name: string } | null;
+  user: { email: string; name: string } | null;
+  reminder: PaymentReminder | null;
+}
+
+export interface PaymentAttemptDetail extends PaymentAttemptRow {
+  events: Array<{ type: 'opened' | 'closed' | 'failed' | 'paid' | 'reminder' | 'status'; at: string; detail?: string; amount?: number; paymentId?: string }>;
+  invoices: Array<{ _id: string; number: string; razorpayPaymentId: string; total: number; currency?: string; paidAt: string }>;
+}

@@ -101,6 +101,8 @@ import { BriefAccessService } from './modules/brief-access/brief-access.service.
 import { BillingEmails } from './modules/billing-emails/billing-emails.js';
 import { checkoutReminderRoutes } from './modules/checkout-reminders/checkout-reminder.routes.js';
 import { CheckoutReminderService } from './modules/checkout-reminders/checkout-reminder.service.js';
+import { PaymentActivityService } from './modules/payment-activity/payment-activity.service.js';
+import { paymentActivityRoutes } from './modules/payment-activity/payment-activity.routes.js';
 
 export interface Services {
   cache: Cache;
@@ -144,6 +146,7 @@ export interface Services {
   vendorTools: VendorToolsService;
   briefAccess: BriefAccessService;
   checkoutReminders: CheckoutReminderService;
+  paymentActivity: PaymentActivityService;
   cardInsights: CardInsightsService;
   relatedPosts: RelatedPostsService;
 }
@@ -198,7 +201,8 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
   const billing = new BillingService(companies, razorpay, options.seller ?? { legalName: 'Accelfied', gstin: '', address: '' }, options.razorpay?.planId);
   const billingEmails = new BillingEmails(mailer, options.websiteUrl ?? 'http://localhost:3000', companies);
   billing.onEvent((event) => billingEmails.handle(event));
-  const checkoutReminders = new CheckoutReminderService(mailer, options.websiteUrl ?? 'http://localhost:3000', billing, briefAccess, options.log, options.supportEmail);
+  const paymentActivity = new PaymentActivityService(billing, companies, options.log);
+  const checkoutReminders = new CheckoutReminderService(mailer, options.websiteUrl ?? 'http://localhost:3000', billing, briefAccess, options.log, options.supportEmail, paymentActivity);
   const blog = new BlogService(cache, website);
   const blogStats = new BlogStatsService(options.log);
   const blogImages = new BlogImageService(options.websiteUrl ?? 'http://localhost:3000');
@@ -256,7 +260,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, journey, invites, seoStates, awards, sponsorships, testOtp,
     companyDetails, briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, projectMatch, vendorTools, homeShowcase,
-    briefAccess, checkoutReminders, cardInsights: new CardInsightsService(cache), relatedPosts: new RelatedPostsService(cache),
+    briefAccess, checkoutReminders, paymentActivity, cardInsights: new CardInsightsService(cache), relatedPosts: new RelatedPostsService(cache),
   };
 }
 
@@ -382,6 +386,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(homeShowcaseRoutes, { showcase: services.homeShowcase });
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(checkoutReminderRoutes, { reminders: services.checkoutReminders });
+      await v1.register(paymentActivityRoutes, { activity: services.paymentActivity, auth: services.auth });
       await v1.register(briefAccessRoutes, { access: services.briefAccess, companies: services.companies, auth: services.auth });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });
@@ -433,6 +438,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
         inviteReplies: services.inviteReplies,
         homeShowcase: services.homeShowcase,
         journey: services.journey,
+        paymentActivity: services.paymentActivity,
       });
     },
     { prefix: '/v1' },

@@ -119,22 +119,29 @@ describe('five free project briefs', () => {
     const { subscriptionId } = started.json<{ subscriptionId: string }>();
     await settle();
 
-    // Checkout opened but not paid: reminders every 3 to 4 days.
+    // Checkout opened but not paid: one reminder a day at 10 AM IST, the first at least 12 hours later.
     const row = await CheckoutReminderModel.findOne({}).lean();
     expect(row).toMatchObject({ status: 'active', sendCount: 0 });
     const start = row!.startedAt.getTime();
-    expect(row!.nextSendAt!.getTime() - start).toBe(3 * DAY);
-    expect(await services.checkoutReminders.sendDue(new Date(start + 2 * DAY))).toBe(0);
-    expect(await services.checkoutReminders.sendDue(new Date(start + 3 * DAY + 1000))).toBe(1);
+    const firstAt = row!.nextSendAt!.getTime();
+    const tenIst = (at: number) => (at + 330 * 60_000) % DAY === 10 * 3_600_000;
+    expect(tenIst(firstAt)).toBe(true);
+    expect(firstAt - start).toBeGreaterThanOrEqual(12 * 3_600_000);
+    expect(firstAt - start).toBeLessThan(DAY + 12 * 3_600_000);
+    expect(await services.checkoutReminders.sendDue(new Date(firstAt - 1000))).toBe(0);
+    expect(await services.checkoutReminders.sendDue(new Date(firstAt + 1000))).toBe(1);
     // Running again at once sends nothing more.
-    expect(await services.checkoutReminders.sendDue(new Date(start + 3 * DAY + 2000))).toBe(0);
-    const reminder = mailTo(OWNER, 'Lakeside Digital, your Verified plan')[0]!;
+    expect(await services.checkoutReminders.sendDue(new Date(firstAt + 2000))).toBe(0);
+    const reminder = mailTo(OWNER, 'Lakeside Digital, you missed your payment')[0]!;
     expect(reminder.html).toContain('Unlimited project briefs');
-    expect(reminder.html).toContain('$6 a month or $59 a year');
-    expect(reminder.text).toContain('1 project brief is waiting for you');
+    expect(reminder.html).toContain('Visit Accelfied');
+    expect(reminder.html).toContain('Or choose yearly: $59 a year');
+    expect(reminder.text).toContain('Verified plan, monthly, $6 a month');
+    expect(reminder.text).toContain('1 project brief is locked for you');
     expect(reminder.text).toContain('/unsubscribe?type=reminders&token=');
     expect(reminder.replyTo).toBe('support@accelfied.test');
-    expect((await CheckoutReminderModel.findOne({}).lean())!.nextSendAt!.getTime() - start).toBe(7 * DAY);
+    // The next one: 10 AM IST the next day.
+    expect((await CheckoutReminderModel.findOne({}).lean())!.nextSendAt!.getTime()).toBe(firstAt + DAY);
 
     // Pays: a receipt, the reminders stop, and briefs open.
     const first = razorpay.charge(subscriptionId, 600);
