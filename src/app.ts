@@ -103,6 +103,7 @@ import { checkoutReminderRoutes } from './modules/checkout-reminders/checkout-re
 import { CheckoutReminderService } from './modules/checkout-reminders/checkout-reminder.service.js';
 import { PaymentActivityService } from './modules/payment-activity/payment-activity.service.js';
 import { paymentActivityRoutes } from './modules/payment-activity/payment-activity.routes.js';
+import { companyJourneyRoutes } from './modules/company-journeys/company-journey.routes.js';
 
 export interface Services {
   cache: Cache;
@@ -387,6 +388,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(checkoutReminderRoutes, { reminders: services.checkoutReminders });
       await v1.register(paymentActivityRoutes, { activity: services.paymentActivity, auth: services.auth });
+      await v1.register(companyJourneyRoutes, { auth: services.auth });
       await v1.register(briefAccessRoutes, { access: services.briefAccess, companies: services.companies, auth: services.auth });
       await v1.register(leadRoutes, { leads: services.leads, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(blogRoutes, { blog: services.blog });

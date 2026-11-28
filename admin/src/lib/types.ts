@@ -408,3 +408,19 @@ export interface ApprovedListing extends AdminCompany {
   approvedBy: string | null;
   approvedAt: string | null;
 }
+
+/** One company on the All companies page: where it came from and each step after that. */
+export interface CompanyJourney {
+  _id: string;
+  name: string;
+  slug: string;
+  status: string;
+  badge: boolean;
+  source: 'invite' | 'personal' | 'direct' | 'import' | 'team';
+  companyCreatedAt?: string | null;
+  link?: { sentAt?: string | null; sentBy?: string; emails?: number; openedAt?: string | null; opens?: number; ref?: string; prepared?: boolean; importedAt?: string | null; importedBy?: string };
+  accountAt?: string | null;
+  listing?: { approvedAt?: string | null; approvedBy?: string | null; direct?: boolean };
+  check?: { status?: string; submittedAt?: string | null; decidedAt?: string | null; approvedBy?: string | null };
+  approvers: string[];
+}
