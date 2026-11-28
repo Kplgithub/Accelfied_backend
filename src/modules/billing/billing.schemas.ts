@@ -1,17 +1,21 @@
 import { z } from 'zod';
 import { INTERVALS } from './billing.model.js';
+import { CURRENCIES, PRICE_ITEMS, PRICE_LIMITS } from './price-book.js';
 
-/**
- * Every new payment is charged in US dollars. `INR` is still accepted from a website
- * built before dollars-only, so its checkout keeps working, but it is charged in dollars too.
- */
-export const currencyField = z
-  .enum(['USD', 'INR'])
-  .default('USD')
-  .transform((): 'USD' => 'USD');
+/** Rupees for companies in India, dollars elsewhere. Leaving it out means dollars, as on older websites. */
+export const currencyField = z.enum(CURRENCIES).default('USD');
+
+/** Where the buyer is (ISO code), as the website worked it out. Only noted for the admin; never changes a price. */
+export const buyerCountryField = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/)
+  .optional()
+  .catch(undefined);
 
 /** The website may send no body at all: that means the monthly plan in dollars. */
-export const subscribeBody = z.preprocess((value) => value ?? {}, z.object({ interval: z.enum(INTERVALS).default('monthly'), currency: currencyField }));
+export const subscribeBody = z.preprocess((value) => value ?? {}, z.object({ interval: z.enum(INTERVALS).default('monthly'), currency: currencyField, buyerCountry: buyerCountryField }));
 
 export const confirmBody = z.object({
   razorpay_payment_id: z.string().min(1).max(100),
@@ -37,11 +41,18 @@ export const verificationBody = z.object({
 });
 export type VerificationBody = z.infer<typeof verificationBody>;
 
-const planCents = z.number().int().min(100, 'Price must be at least $1').max(10_000_000);
+const priceOf = (currency: 'USD' | 'INR') =>
+  z
+    .number()
+    .int()
+    .min(PRICE_LIMITS[currency].min, currency === 'INR' ? 'Price must be at least ₹1' : 'Price must be at least $1')
+    .max(PRICE_LIMITS[currency].max);
 
-export const planPricesBody = z.object({
-  'verified-monthly': planCents,
-  'verified-yearly': planCents,
-  'sponsor-monthly': planCents,
+/** Every item in both currencies, in cents and paise. */
+export const pricesBody = z.object({
+  prices: z.object(Object.fromEntries(PRICE_ITEMS.map((item) => [item, z.object({ USD: priceOf('USD'), INR: priceOf('INR') })])) as Record<
+    (typeof PRICE_ITEMS)[number],
+    z.ZodObject<{ USD: z.ZodNumber; INR: z.ZodNumber }>
+  >),
 });
-export type PlanPricesBody = z.infer<typeof planPricesBody>;
+export type PricesBody = z.infer<typeof pricesBody>;

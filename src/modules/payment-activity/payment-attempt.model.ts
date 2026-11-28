@@ -48,6 +48,12 @@ const paymentAttemptSchema = new Schema(
     /** Price of one charge in cents, GST included. */
     amount: { type: Number, required: true },
     currency: { type: String, default: 'USD' },
+    /** Where the buyer was when they pressed Pay (ISO code); missing on older checkouts. */
+    country: { type: String },
+    /** How the last payment was made: upi-autopay, upi, card, netbanking, other. */
+    method: { type: String },
+    /** The last payment was made with a card issued outside India. */
+    international: { type: Boolean },
     status: { type: String, enum: ATTEMPT_STATUSES, default: 'started' },
     opens: { type: Number, default: 0 },
     failures: { type: Number, default: 0 },
@@ -67,6 +73,10 @@ paymentAttemptSchema.index({ lastEventAt: -1, _id: -1 });
 paymentAttemptSchema.index({ status: 1, lastEventAt: -1, _id: -1 });
 paymentAttemptSchema.index({ product: 1, lastEventAt: -1, _id: -1 });
 paymentAttemptSchema.index({ companyId: 1, lastEventAt: -1 });
+// Filters on the admin list: currency, country and how they paid.
+paymentAttemptSchema.index({ currency: 1, lastEventAt: -1, _id: -1 });
+paymentAttemptSchema.index({ country: 1, lastEventAt: -1, _id: -1 }, { sparse: true });
+paymentAttemptSchema.index({ method: 1, lastEventAt: -1, _id: -1 }, { sparse: true });
 // The checkout funnel for a date range.
 paymentAttemptSchema.index({ startedAt: -1 });
 
@@ -88,6 +98,9 @@ export interface PaymentAttempt {
   label: string;
   amount: number;
   currency: string;
+  country?: string | null;
+  method?: string | null;
+  international?: boolean;
   status: AttemptStatus;
   opens: number;
   failures: number;

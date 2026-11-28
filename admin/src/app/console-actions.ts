@@ -153,22 +153,26 @@ export async function saveSiteSettings(_prev: ActionState, form: FormData): Prom
   return run('settings', (admin) => adminSend('PUT', '/settings/site', body, admin.email));
 }
 
-function centsOf(form: FormData, key: string): number | null {
-  const num = Number(text(form, key, 20));
-  if (!Number.isFinite(num) || num < 1 || num > 100_000) return null;
+const PRICE_ITEMS = ['verified-monthly', 'verified-yearly', 'sponsor-monthly', 'company-post'] as const;
+
+/** "4,999" or "5.50" → 499900 or 550. Whole rupees or dollars and cents, 1 to 1,00,00,000. */
+function minorOf(form: FormData, key: string): number | null {
+  const num = Number(text(form, key, 20).replace(/[,\s₹$]/g, ''));
+  if (!Number.isFinite(num) || num < 1 || num > 10_000_000) return null;
   return Math.round(num * 100);
 }
 
+/** Every price in rupees and dollars. Running autopay plans keep their price; new checkouts use these. */
 export async function savePlanPrices(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const verifiedMonthly = centsOf(form, 'verified-monthly');
-  const verifiedYearly = centsOf(form, 'verified-yearly');
-  const sponsorMonthly = centsOf(form, 'sponsor-monthly');
-  if (verifiedMonthly === null || verifiedYearly === null || sponsorMonthly === null) {
-    return { error: 'Enter a valid USD price of at least $1 for each plan.' };
+  const prices: Record<string, { USD: number; INR: number }> = {};
+  for (const item of PRICE_ITEMS) {
+    const usd = minorOf(form, `${item}.USD`);
+    const inr = minorOf(form, `${item}.INR`);
+    if (usd === null || inr === null) return { error: 'Enter every price: at least ₹1 and $1, numbers only.' };
+    if (usd > 10_000_000) return { error: 'A dollar price can be at most $100,000.' };
+    prices[item] = { USD: usd, INR: inr };
   }
-  return run('payments', (admin) =>
-    adminSend('PUT', '/settings/billing', { 'verified-monthly': verifiedMonthly, 'verified-yearly': verifiedYearly, 'sponsor-monthly': sponsorMonthly }, admin.email),
-  );
+  return run('payments', (admin) => adminSend('PUT', '/settings/billing', { prices }, admin.email));
 }
 
 function slugify(value: string): string {

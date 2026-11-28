@@ -4,7 +4,7 @@ import { conflict, notFound } from '../../lib/errors.js';
 import { slugify } from '../../lib/request.js';
 import type { WebsiteNotifier } from '../../lib/website.js';
 import { PAYING_STATUSES, SubscriptionModel, type Subscription, type SubscriptionStatus } from '../billing/billing.model.js';
-import { DEFAULT_CURRENCY, planDto, type BillingService, type Currency, type PlanDto } from '../billing/billing.service.js';
+import { CURRENCIES, DEFAULT_CURRENCY, planDto, type BillingService, type Currency, type PlanDto } from '../billing/billing.service.js';
 import { SUMMARY_PROJECTION, toSummary, type CompanySummaryDto } from '../companies/company.dto.js';
 import { CompanyModel, type Company } from '../companies/company.model.js';
 
@@ -33,15 +33,18 @@ export interface SponsorOption {
   /** Places taken by any company, this one included. */
   taken: number;
   /** This company's latest sponsorship of the page, if any. */
-  mine: { status: SubscriptionStatus; currency: Currency; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
+  mine: { status: SubscriptionStatus; currency: Currency; amount: number | null; currentEnd: string | null; cancelAtCycleEnd: boolean } | null;
 }
 
 export interface SponsorshipsDto {
   enabled: boolean;
   keyId: string | null;
+  /** In dollars, for older websites; `prices` has both currencies. */
   plan: PlanDto;
+  prices: Record<Currency, PlanDto>;
   maxPerPage: number;
-  company: { name: string; status: string } | null;
+  /** `countryCode`: head office country, used to pick ₹ or $. */
+  company: { name: string; status: string; countryCode: string | null } | null;
   options: SponsorOption[];
 }
 
@@ -56,7 +59,7 @@ const holdingFilter = (): Record<string, unknown> => ({
   $or: [{ status: { $in: PAYING_STATUSES } }, { status: 'created', createdAt: { $gt: new Date(Date.now() - CHECKOUT_HOLD_MS) } }],
 });
 
-type OwnedCompany = Pick<Company, '_id' | 'name' | 'status' | 'services' | 'locations'>;
+type OwnedCompany = Pick<Company, '_id' | 'name' | 'status' | 'services' | 'locations'> & { headquarters?: { countryCode?: string } };
 
 /**
  * Sponsored listings: a company pays monthly for one of three places at the
@@ -91,8 +94,9 @@ export class SponsorshipService {
 
   /** Every page the company can sponsor, with free places and its own sponsorships. */
   async overview(userId: string): Promise<SponsorshipsDto> {
-    const [company, plan] = await Promise.all([this.ownedCompany(userId), this.billing.planFor('sponsor-monthly')]);
-    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan, maxPerPage: MAX_SPONSORS_PER_PAGE };
+    const [company, all] = await Promise.all([this.ownedCompany(userId), this.billing.planPrices()]);
+    const prices = Object.fromEntries(CURRENCIES.map((currency) => [currency, planDto('sponsor-monthly', currency, all['sponsor-monthly'][currency])])) as Record<Currency, PlanDto>;
+    const base = { enabled: this.billing.enabled, keyId: this.billing.keyId, plan: prices[DEFAULT_CURRENCY], prices, maxPerPage: MAX_SPONSORS_PER_PAGE };
     if (!company) return { ...base, company: null, options: [] };
 
     const pages = pagesFor(company);
@@ -117,20 +121,20 @@ export class SponsorshipService {
 
     return {
       ...base,
-      company: { name: company.name, status: company.status },
+      company: { name: company.name, status: company.status, countryCode: company.headquarters?.countryCode ?? null },
       options: pages.map((page) => {
         const own = latest.get(page.pageKey);
         return {
           ...page,
           taken: takenBy.get(page.pageKey) ?? 0,
-          mine: own ? { status: own.status, currency: own.currency ?? DEFAULT_CURRENCY, currentEnd: own.currentEnd?.toISOString() ?? null, cancelAtCycleEnd: own.cancelAtCycleEnd } : null,
+          mine: own ? { status: own.status, currency: own.currency ?? DEFAULT_CURRENCY, amount: typeof own.amount === 'number' ? own.amount : null, currentEnd: own.currentEnd?.toISOString() ?? null, cancelAtCycleEnd: own.cancelAtCycleEnd } : null,
         };
       }),
     };
   }
 
   /** Opens checkout for one page, if the company qualifies and a place is free. */
-  async start(userId: string, page: SponsorPage, currency: Currency = DEFAULT_CURRENCY): Promise<{ subscriptionId: string; keyId: string }> {
+  async start(userId: string, page: SponsorPage, currency: Currency = DEFAULT_CURRENCY, buyerCountry: string | null = null): Promise<{ subscriptionId: string; keyId: string }> {
     const company = await this.ownedCompany(userId);
     if (!company) throw notFound('List your company first.');
     if (company.status !== 'published') throw conflict('Your listing must be live before you can sponsor a page.');
@@ -141,13 +145,14 @@ export class SponsorshipService {
     const own = await SubscriptionModel.findOne({ product: 'sponsor', companyId: company._id, pageKey }).sort({ createdAt: -1, _id: -1 }).lean<Subscription>();
     if (own && PAYING_STATUSES.includes(own.status)) throw conflict('You already sponsor this page.');
     const holding = own?.status === 'created' && own.createdAt.getTime() > Date.now() - CHECKOUT_HOLD_MS;
-    if (holding && (own.currency ?? DEFAULT_CURRENCY) === currency) {
+    const price = (await this.billing.planPrices())['sponsor-monthly'][currency];
+    if (holding && (own.currency ?? DEFAULT_CURRENCY) === currency && (own.amount === undefined || own.amount === price)) {
       return { subscriptionId: own.razorpayId, keyId: this.billing.keyId ?? '' };
     }
     // A checkout this company opened in the other currency does not take a second place from it.
     const taken = await SubscriptionModel.countDocuments({ ...holdingFilter(), pageKey, ...(holding ? { _id: { $ne: own._id } } : {}) });
     if (taken >= MAX_SPONSORS_PER_PAGE) throw conflict(`All ${MAX_SPONSORS_PER_PAGE} sponsored places on this page are taken. Try another page or check back later.`);
-    return this.billing.startSubscription(company._id, userId, 'sponsor-monthly', currency, { pageKey, pageLabel: option.label });
+    return this.billing.startSubscription(company._id, userId, 'sponsor-monthly', currency, { pageKey, pageLabel: option.label }, buyerCountry);
   }
 
   async cancel(userId: string, pageKey: string): Promise<void> {
@@ -184,7 +189,7 @@ export class SponsorshipService {
 
   private ownedCompany(userId: string): Promise<OwnedCompany | null> {
     if (!Types.ObjectId.isValid(userId)) return Promise.resolve(null);
-    return CompanyModel.findOne({ ownerId: userId, status: { $ne: 'rejected' } }, { name: 1, status: 1, services: 1, locations: 1 })
+    return CompanyModel.findOne({ ownerId: userId, status: { $ne: 'rejected' } }, { name: 1, status: 1, services: 1, locations: 1, 'headquarters.countryCode': 1 })
       .sort({ createdAt: -1 })
       .lean<OwnedCompany>();
   }

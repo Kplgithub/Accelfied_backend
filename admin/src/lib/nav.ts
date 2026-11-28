@@ -49,7 +49,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
     title: 'Money',
     items: [
       { href: '/payments', label: 'Payments', icon: 'payments', permission: 'payments' },
-      { href: '/plan', label: 'Plan and Razorpay', icon: 'plan', permission: 'payments' },
+      { href: '/plan', label: 'Plan and prices', icon: 'plan', permission: 'payments' },
     ],
   },
   {

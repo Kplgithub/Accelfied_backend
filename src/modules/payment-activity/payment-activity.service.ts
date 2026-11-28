@@ -4,6 +4,7 @@ import { escapeRegex, toPage, type Page } from '../../lib/request.js';
 import { UserModel } from '../auth/user.model.js';
 import { InvoiceModel, PAYING_STATUSES, SettingModel, SubscriptionModel, type Invoice, type Subscription } from '../billing/billing.model.js';
 import type { BillingService, PlanKey } from '../billing/billing.service.js';
+import { CURRENCIES, type Currency, type Prices } from '../billing/price-book.js';
 import { CheckoutReminderModel } from '../checkout-reminders/checkout-reminder.model.js';
 import { CompanyModel } from '../companies/company.model.js';
 import type { CompanyService } from '../companies/company.service.js';
@@ -28,6 +29,50 @@ export type ListFilter = (typeof LIST_FILTERS)[number];
 
 export const PLAN_ROWS = ['verified-monthly', 'verified-yearly', 'sponsor-monthly', 'blog-post'] as const;
 export type PlanRow = (typeof PLAN_ROWS)[number];
+/** India, outside India, or both. Payments with no country noted count by currency: rupees in India. */
+export const REGIONS = ['all', 'in', 'abroad'] as const;
+export type Region = (typeof REGIONS)[number];
+/** How companies paid, grouped for the admin. Autopay by UPI is told apart from a one-time UPI payment. */
+export const METHODS = ['upi-autopay', 'upi', 'card', 'netbanking', 'other', 'unknown'] as const;
+export type PayMethod = (typeof METHODS)[number];
+
+const priceItemOf = (row: PlanRow) => (row === 'blog-post' ? 'company-post' : row);
+const priceOf = (prices: Prices, row: PlanRow, currency: string): number => prices[priceItemOf(row)][currency === 'INR' ? 'INR' : 'USD'];
+
+/** Razorpay's method name, grouped. A UPI payment on a subscription (not a one-time order) is UPI Autopay. */
+export function methodGroup(method: string | null | undefined, ref: string): PayMethod {
+  if (!method) return 'unknown';
+  if (method === 'upi') return ref.startsWith('order_') ? 'upi' : 'upi-autopay';
+  if (method === 'card') return 'card';
+  if (method === 'netbanking' || method === 'emandate' || method === 'nach') return 'netbanking';
+  return 'other';
+}
+
+/** The same grouping inside a MongoDB aggregation over invoices. */
+const METHOD_EXPR = {
+  $switch: {
+    branches: [
+      { case: { $eq: [{ $ifNull: ['$method', ''] }, ''] }, then: 'unknown' },
+      {
+        case: { $eq: ['$method', 'upi'] },
+        then: { $cond: [{ $eq: [{ $substrBytes: ['$razorpaySubscriptionId', 0, 6] }, 'order_'] }, 'upi', 'upi-autopay'] },
+      },
+      { case: { $eq: ['$method', 'card'] }, then: 'card' },
+      { case: { $in: ['$method', ['netbanking', 'emandate', 'nach']] }, then: 'netbanking' },
+    ],
+    default: 'other',
+  },
+};
+
+/** Invoices in one region. Older invoices have no country: rupees count as India, dollars as abroad. */
+function regionMatch(region: Region): Record<string, unknown> {
+  if (region === 'in') return { $or: [{ country: 'IN' }, { country: { $in: [null, ''] }, currency: { $in: ['INR', null] } }] };
+  if (region === 'abroad') return { $or: [{ country: { $nin: ['IN', null, ''] } }, { country: { $in: [null, ''] }, currency: 'USD' }] };
+  return {};
+}
+
+type ByCurrency = Record<Currency, number>;
+const zero = (): ByCurrency => ({ USD: 0, INR: 0 });
 
 const IST_OFFSET = 330 * 60 * 1000;
 const DAY = 86_400_000;
@@ -74,14 +119,31 @@ export type AttemptDetail = PaymentAttempt & {
 
 export interface PaymentSummary {
   range: Range;
+  region: Region;
   from: Date | null;
   to: Date;
-  revenue: { total: number; previous: number | null; inr: number };
+  /** Dollars (`total`) and rupees (`inr`) are always kept apart, never converted. */
+  revenue: { total: number; previous: number | null; inr: number; previousInr: number | null; payments: ByCurrency };
   paid: { payments: number; companies: number };
   notPaid: number;
   failed: number;
   remindersActive: number;
-  plans: Array<{ key: PlanRow; price: number; revenue: number; payments: number; companies: number; activeNow: number }>;
+  plans: Array<{
+    key: PlanRow;
+    /** Dollar price, for older admin pages; `prices` has both. */
+    price: number;
+    prices: ByCurrency;
+    /** Dollar revenue; `revenueBy` has both currencies. */
+    revenue: number;
+    revenueBy: ByCurrency;
+    payments: number;
+    paymentsBy: ByCurrency;
+    companies: number;
+    activeNow: number;
+  }>;
+  /** Paid payments by where the buyer was. `country` is an ISO code, or '' when it was not noted (older payments). */
+  byCountry: Array<{ country: string; payments: number; companies: number; totals: ByCurrency }>;
+  byMethod: Array<{ method: PayMethod; payments: number; international: number; totals: ByCurrency }>;
   funnel: { pressed: number; failedOnce: number; closed: number; paid: number };
   counts: Record<ListFilter, number>;
 }
@@ -106,6 +168,8 @@ export class PaymentActivityService {
           amount: event.invoice.total,
           paymentId: event.invoice.razorpayPaymentId,
           detail: event.first ? '' : 'Autopay renewal',
+          method: event.invoice.method,
+          international: event.invoice.international,
         });
       } else if (event.type === 'status') {
         const label = STATUS_NOTES[event.subscription.status];
@@ -174,12 +238,19 @@ export class PaymentActivityService {
         _id: Types.ObjectId;
         companyId: Types.ObjectId;
         title: string;
-        payment?: { paymentId?: string; amount?: number; currency?: string; paidAt?: Date | null };
+        payment?: { paymentId?: string; amount?: number; currency?: string; paidAt?: Date | null; method?: string; international?: boolean };
       }>();
       const paid = post?.payment?.paidAt && post.payment.paymentId ? post.payment : null;
       if (!post || !paid) return false;
       const base = postBase(post);
-      await this.recordPaid(base, { at: paid.paidAt!, amount: paid.amount ?? base.amount, paymentId: paid.paymentId!, detail: '' });
+      await this.recordPaid(base, {
+        at: paid.paidAt!,
+        amount: paid.amount ?? base.amount,
+        paymentId: paid.paymentId!,
+        detail: '',
+        method: paid.method,
+        international: paid.international,
+      });
       return true;
     }
     const subscription = await SubscriptionModel.findOne({ razorpayId: ref }).lean<Subscription>();
@@ -191,6 +262,8 @@ export class PaymentActivityService {
         amount: invoice.total,
         paymentId: invoice.razorpayPaymentId,
         detail: index ? 'Autopay renewal' : '',
+        method: invoice.method,
+        international: invoice.international,
       });
     }
     return invoices.length > 0 || PAYING_STATUSES.includes(subscription.status);
@@ -198,34 +271,59 @@ export class PaymentActivityService {
 
   // ---- Admin ----
 
-  async summary(range: Range, now = new Date()): Promise<PaymentSummary> {
+  async summary(range: Range, now = new Date(), region: Region = 'all'): Promise<PaymentSummary> {
     const window = rangeWindow(range, now);
-    const paidMatch = window.from ? { paidAt: { $gte: window.from, $lt: window.to } } : {};
+    const paidMatch = { ...(window.from ? { paidAt: { $gte: window.from, $lt: window.to } } : {}), ...regionMatch(region) };
     const startedMatch = window.from ? { startedAt: { $gte: window.from, $lt: window.to } } : {};
-    const [byPlan, previous, funnelRows, prices, activeRows, counts, remindersActive] = await Promise.all([
-      InvoiceModel.aggregate<{ _id: { plan: PlanRow; currency: string }; total: number; payments: number; companies: number }>([
+    const [facets, previous, funnelRows, prices, activeRows, counts, remindersActive] = await Promise.all([
+      InvoiceModel.aggregate<{
+        byPlan: Array<{ _id: { plan: PlanRow; currency: string }; total: number; payments: number; companies: number }>;
+        byCountry: Array<{ _id: { country: string; currency: string }; total: number; payments: number; companies: Types.ObjectId[] }>;
+        byMethod: Array<{ _id: { method: PayMethod; currency: string }; total: number; payments: number; international: number }>;
+        companies: Array<{ count: number }>;
+      }>([
         { $match: paidMatch },
-        { $lookup: { from: 'subscriptions', localField: 'razorpaySubscriptionId', foreignField: 'razorpayId', as: 'sub', pipeline: [{ $project: { product: 1, interval: 1 } }] } },
-        { $set: { sub: { $first: '$sub' } } },
+        { $set: { cur: { $ifNull: ['$currency', 'INR'] } } },
         {
-          $set: {
-            plan: {
-              $cond: [
-                { $eq: [{ $type: '$sub' }, 'missing'] },
-                'blog-post',
-                { $concat: [{ $ifNull: ['$sub.product', 'verified'] }, '-', { $cond: [{ $eq: ['$sub.product', 'sponsor'] }, 'monthly', { $ifNull: ['$sub.interval', 'monthly'] }] }] },
-              ],
-            },
-            cur: { $ifNull: ['$currency', 'INR'] },
+          $facet: {
+            byPlan: [
+              { $lookup: { from: 'subscriptions', localField: 'razorpaySubscriptionId', foreignField: 'razorpayId', as: 'sub', pipeline: [{ $project: { product: 1, interval: 1 } }] } },
+              { $set: { sub: { $first: '$sub' } } },
+              {
+                $set: {
+                  plan: {
+                    $cond: [
+                      { $eq: [{ $type: '$sub' }, 'missing'] },
+                      'blog-post',
+                      { $concat: [{ $ifNull: ['$sub.product', 'verified'] }, '-', { $cond: [{ $eq: ['$sub.product', 'sponsor'] }, 'monthly', { $ifNull: ['$sub.interval', 'monthly'] }] }] },
+                    ],
+                  },
+                },
+              },
+              { $group: { _id: { plan: '$plan', currency: '$cur', companyId: '$companyId' }, total: { $sum: '$total' }, payments: { $sum: 1 } } },
+              { $group: { _id: { plan: '$_id.plan', currency: '$_id.currency' }, total: { $sum: '$total' }, payments: { $sum: '$payments' }, companies: { $sum: 1 } } },
+            ],
+            byCountry: [
+              { $group: { _id: { country: { $ifNull: ['$country', ''] }, currency: '$cur' }, total: { $sum: '$total' }, payments: { $sum: 1 }, companies: { $addToSet: '$companyId' } } },
+            ],
+            byMethod: [
+              {
+                $group: {
+                  _id: { method: METHOD_EXPR, currency: '$cur' },
+                  total: { $sum: '$total' },
+                  payments: { $sum: 1 },
+                  international: { $sum: { $cond: [{ $eq: ['$international', true] }, 1, 0] } },
+                },
+              },
+            ],
+            companies: [{ $group: { _id: '$companyId' } }, { $count: 'count' }],
           },
         },
-        { $group: { _id: { plan: '$plan', currency: '$cur', companyId: '$companyId' }, total: { $sum: '$total' }, payments: { $sum: 1 } } },
-        { $group: { _id: { plan: '$_id.plan', currency: '$_id.currency' }, total: { $sum: '$total' }, payments: { $sum: '$payments' }, companies: { $sum: 1 } } },
       ]),
       window.previous
-        ? InvoiceModel.aggregate<{ total: number }>([
-            { $match: { paidAt: { $gte: window.previous.from, $lt: window.previous.to }, currency: 'USD' } },
-            { $group: { _id: null, total: { $sum: '$total' } } },
+        ? InvoiceModel.aggregate<{ _id: string; total: number }>([
+            { $match: { paidAt: { $gte: window.previous.from, $lt: window.previous.to }, ...regionMatch(region) } },
+            { $group: { _id: { $ifNull: ['$currency', 'INR'] }, total: { $sum: '$total' } } },
           ])
         : Promise.resolve(null),
       PaymentAttemptModel.aggregate<{ _id: AttemptStatus; count: number; failedOnce: number }>([
@@ -240,10 +338,17 @@ export class PaymentActivityService {
       this.counts(),
       CheckoutReminderModel.countDocuments({ status: 'active' }),
     ]);
+    const { byPlan, byCountry, byMethod, companies } = facets[0] ?? { byPlan: [], byCountry: [], byMethod: [], companies: [] };
+    const currencyOf = (value: string): Currency => (value === 'INR' ? 'INR' : 'USD');
 
-    const usd = byPlan.filter((row) => row._id.currency === 'USD');
     const plans = PLAN_ROWS.map((key) => {
-      const rows = usd.filter((row) => row._id.plan === key);
+      const rows = byPlan.filter((row) => row._id.plan === key);
+      const revenueBy = zero();
+      const paymentsBy = zero();
+      for (const row of rows) {
+        revenueBy[currencyOf(row._id.currency)] += row.total;
+        paymentsBy[currencyOf(row._id.currency)] += row.payments;
+      }
       const activeNow =
         key === 'blog-post'
           ? 0
@@ -252,29 +357,58 @@ export class PaymentActivityService {
               .reduce((sum, row) => sum + row.count, 0);
       return {
         key,
-        price: key === 'blog-post' ? POST_PRICES.USD : prices[key as PlanKey],
-        revenue: rows.reduce((sum, row) => sum + row.total, 0),
-        payments: rows.reduce((sum, row) => sum + row.payments, 0),
+        price: priceOf(prices, key, 'USD'),
+        prices: { USD: priceOf(prices, key, 'USD'), INR: priceOf(prices, key, 'INR') },
+        revenue: revenueBy.USD,
+        revenueBy,
+        payments: paymentsBy.USD + paymentsBy.INR,
+        paymentsBy,
         companies: rows.reduce((sum, row) => sum + row.companies, 0),
         activeNow,
       };
     });
-    const paidCompanies = await this.distinctPaidCompanies(paidMatch);
+
+    const countries = new Map<string, { country: string; payments: number; companies: Set<string>; totals: ByCurrency }>();
+    for (const row of byCountry) {
+      const entry = countries.get(row._id.country) ?? { country: row._id.country, payments: 0, companies: new Set<string>(), totals: zero() };
+      entry.payments += row.payments;
+      entry.totals[currencyOf(row._id.currency)] += row.total;
+      for (const id of row.companies) entry.companies.add(id.toString());
+      countries.set(row._id.country, entry);
+    }
+    const methods = new Map<PayMethod, { method: PayMethod; payments: number; international: number; totals: ByCurrency }>();
+    for (const row of byMethod) {
+      const entry = methods.get(row._id.method) ?? { method: row._id.method, payments: 0, international: 0, totals: zero() };
+      entry.payments += row.payments;
+      entry.international += row.international;
+      entry.totals[currencyOf(row._id.currency)] += row.total;
+      methods.set(row._id.method, entry);
+    }
+
+    const sumBy = (field: 'revenueBy' | 'paymentsBy', currency: Currency) => plans.reduce((sum, plan) => sum + plan[field][currency], 0);
+    const previousOf = (currency: Currency) => (previous ? (previous.find((row) => (row._id ?? 'INR') === currency)?.total ?? 0) : null);
     const byStatus = (status: AttemptStatus) => funnelRows.find((row) => row._id === status)?.count ?? 0;
     return {
       range,
+      region,
       from: window.from,
       to: window.to,
       revenue: {
-        total: plans.reduce((sum, plan) => sum + plan.revenue, 0),
-        previous: previous ? (previous[0]?.total ?? 0) : null,
-        inr: byPlan.filter((row) => row._id.currency === 'INR').reduce((sum, row) => sum + row.total, 0),
+        total: sumBy('revenueBy', 'USD'),
+        previous: previousOf('USD'),
+        inr: sumBy('revenueBy', 'INR'),
+        previousInr: previousOf('INR'),
+        payments: { USD: sumBy('paymentsBy', 'USD'), INR: sumBy('paymentsBy', 'INR') },
       },
-      paid: { payments: byPlan.reduce((sum, row) => sum + row.payments, 0), companies: paidCompanies },
+      paid: { payments: sumBy('paymentsBy', 'USD') + sumBy('paymentsBy', 'INR'), companies: companies[0]?.count ?? 0 },
       notPaid: byStatus('started') + byStatus('closed'),
       failed: byStatus('failed'),
       remindersActive,
       plans,
+      byCountry: [...countries.values()]
+        .map(({ companies: set, ...rest }) => ({ ...rest, companies: set.size }))
+        .sort((a, b) => (a.country === 'IN' ? -1 : b.country === 'IN' ? 1 : b.payments - a.payments || a.country.localeCompare(b.country))),
+      byMethod: METHODS.flatMap((method) => (methods.has(method) ? [methods.get(method)!] : [])),
       funnel: {
         pressed: funnelRows.reduce((sum, row) => sum + row.count, 0),
         failedOnce: funnelRows.reduce((sum, row) => sum + row.failedOnce, 0),
@@ -289,7 +423,7 @@ export class PaymentActivityService {
     filter: ListFilter,
     page: number,
     limit: number,
-    options: { product?: AttemptProduct | PlanRow; q?: string } = {},
+    options: { product?: AttemptProduct | PlanRow; q?: string; currency?: Currency; country?: string; method?: PayMethod } = {},
   ): Promise<Page<AttemptListItem>> {
     const query: Record<string, unknown> = {};
     if (filter === 'paid') query.status = 'paid';
@@ -301,6 +435,9 @@ export class PaymentActivityService {
       else if (row === 'sponsor-monthly') query.product = 'sponsor';
       else query.product = row;
     }
+    if (options.currency) query.currency = options.currency === 'INR' ? 'INR' : { $in: ['USD', null] };
+    if (options.country) query.country = options.country === 'none' ? { $in: [null, ''] } : options.country;
+    if (options.method) query.method = options.method === 'unknown' ? { $in: [null, ''] } : options.method;
     const q = options.q?.trim();
     if (q) {
       const match = await this.searchCompanies(q);
@@ -359,7 +496,7 @@ export class PaymentActivityService {
     const subscriptions = SubscriptionModel.find().sort({ _id: 1 }).lean<Subscription>().cursor();
     for await (const subscription of subscriptions) {
       const key = planKeyOf((subscription.product ?? 'verified') as AttemptProduct, subscription.interval);
-      const base = this.subscriptionBase(subscription, key === 'blog-post' ? POST_PRICES.USD : prices[key as PlanKey]);
+      const base = this.subscriptionBase(subscription, subscription.amount ?? priceOf(prices, key, subscription.currency ?? 'USD'));
       if (await this.insertHistoric(base, subscription.createdAt)) made += 1;
       await this.reconcile(subscription.razorpayId, base.product);
     }
@@ -432,7 +569,7 @@ export class PaymentActivityService {
     const subscription = await SubscriptionModel.findOne({ razorpayId: ref, companyId }).lean<Subscription>();
     if (subscription) {
       const key = planKeyOf((subscription.product ?? 'verified') as AttemptProduct, subscription.interval) as PlanKey;
-      const amount = subscription.currency === 'INR' ? (await this.billing.planFor(key, 'INR')).total : (await this.billing.planPrices())[key];
+      const amount = subscription.amount ?? (await this.billing.planFor(key, subscription.currency === 'INR' ? 'INR' : 'USD')).total;
       return { ...this.subscriptionBase(subscription, amount), userId: new Types.ObjectId(userId) };
     }
     const post = await CompanyPostModel.findOne({ 'payment.orderId': ref, companyId }, { companyId: 1, title: 1, payment: 1 }).lean<{
@@ -455,6 +592,7 @@ export class PaymentActivityService {
       label: product === 'sponsor' ? (subscription.pageLabel ?? '') : '',
       amount,
       currency: subscription.currency ?? 'USD',
+      ...(subscription.country ? { country: subscription.country } : {}),
       startedAt: subscription.createdAt ?? new Date(),
     };
   }
@@ -486,15 +624,19 @@ export class PaymentActivityService {
   }
 
   /** One payment taken. The same Razorpay payment is never counted twice. */
-  private async recordPaid(base: AttemptBase, paid: { at: Date; amount: number; paymentId: string; detail: string }): Promise<void> {
+  private async recordPaid(
+    base: AttemptBase,
+    paid: { at: Date; amount: number; paymentId: string; detail: string; method?: string | null; international?: boolean },
+  ): Promise<void> {
     const event: AttemptEvent = { type: 'paid', at: paid.at, amount: paid.amount, paymentId: paid.paymentId, detail: paid.detail };
+    const how = paid.method ? { method: methodGroup(paid.method, base.ref), international: Boolean(paid.international) } : {};
     const { startedAt, ...fields } = base;
     try {
       await PaymentAttemptModel.updateOne(
         { ref: base.ref, 'events.paymentId': { $ne: paid.paymentId } },
         {
           $setOnInsert: { ...fields, startedAt: startedAt ?? paid.at },
-          $set: { status: 'paid' },
+          $set: { status: 'paid', ...how },
           $min: { paidAt: paid.at },
           $max: { lastEventAt: paid.at },
           $inc: { paidCount: 1, paidTotal: paid.amount },
@@ -537,18 +679,27 @@ interface AttemptBase {
   label: string;
   amount: number;
   currency: string;
+  country?: string;
   startedAt: Date;
 }
 
-function postBase(post: { _id: Types.ObjectId; companyId: Types.ObjectId; userId?: Types.ObjectId; title: string; payment?: { orderId?: string; currency?: string } | null; createdAt?: Date }): AttemptBase {
+function postBase(post: {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  userId?: Types.ObjectId;
+  title: string;
+  payment?: { orderId?: string; currency?: string; orderAmount?: number; orderCurrency?: string; country?: string | null } | null;
+  createdAt?: Date;
+}): AttemptBase {
   return {
     ref: post.payment!.orderId!,
     companyId: post.companyId,
     userId: post.userId ?? null,
     product: 'blog-post',
     label: post.title.slice(0, 160),
-    amount: post.payment?.currency === 'INR' ? POST_PRICES.INR : POST_PRICES.USD,
-    currency: post.payment?.currency ?? 'USD',
+    amount: post.payment?.orderAmount ?? (post.payment?.currency === 'INR' ? POST_PRICES.INR : POST_PRICES.USD),
+    currency: post.payment?.orderCurrency ?? post.payment?.currency ?? 'USD',
+    ...(post.payment?.country ? { country: post.payment.country } : {}),
     startedAt: post.createdAt ?? new Date(),
   };
 }

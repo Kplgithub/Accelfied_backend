@@ -26,6 +26,10 @@ const subscriptionSchema = new Schema(
     interval: { type: String, enum: INTERVALS, default: 'monthly' },
     /** What the company pays in. Subscriptions made before rupee prices have none: they are in dollars. */
     currency: { type: String, enum: ['USD', 'INR'] },
+    /** Price of one charge when it was started, GST included, in cents or paise. Renewals keep it: Razorpay plans never change price. */
+    amount: { type: Number },
+    /** Where the buyer was when they started it (ISO code), for the admin Payments page. */
+    country: { type: String, uppercase: true, minlength: 2, maxlength: 2 },
     /** Sponsored places only: the directory page, such as "web-development:IN:pune", and its readable name. */
     pageKey: { type: String },
     pageLabel: { type: String },
@@ -51,6 +55,8 @@ export interface Subscription {
   product?: Product;
   interval?: Interval;
   currency?: 'USD' | 'INR';
+  amount?: number;
+  country?: string;
   pageKey?: string;
   pageLabel?: string;
   mode?: 'live' | 'test';
@@ -102,6 +108,12 @@ const invoiceSchema = new Schema(
     description: { type: String, required: true },
     /** ISO code. Invoices made before the plan moved to dollars have none and are in INR. */
     currency: { type: String, default: 'USD' },
+    /** How it was paid, as Razorpay names it: upi, card, netbanking, emandate, wallet. Older invoices have none. */
+    method: { type: String },
+    /** Paid with a card issued outside India. */
+    international: { type: Boolean },
+    /** Where the buyer was when they started the checkout (ISO code). */
+    country: { type: String },
     /** All amounts in the currency's smallest unit (cents, paise). */
     taxable: { type: Number, required: true },
     cgst: { type: Number, default: 0 },
@@ -137,6 +149,9 @@ export interface Invoice {
   igst: number;
   total: number;
   currency?: string;
+  method?: string;
+  international?: boolean;
+  country?: string;
   billedTo: { name: string; gstin: string; address: string };
   periodStart?: Date | null;
   periodEnd?: Date | null;

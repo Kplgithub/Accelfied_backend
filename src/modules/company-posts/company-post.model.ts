@@ -25,6 +25,14 @@ const companyPostSchema = new Schema(
       amount: { type: Number },
       currency: { type: String },
       paidAt: { type: Date },
+      /** What the order asked for; the payment must cover it. */
+      orderAmount: { type: Number },
+      orderCurrency: { type: String },
+      /** Where the buyer was when they pressed Pay (ISO code). */
+      country: { type: String },
+      /** upi, card, netbanking, wallet. */
+      method: { type: String },
+      international: { type: Boolean },
     },
     /** When the post last went to our team: payment, or a fix after a rejection. The 72-hour promise counts from here. */
     submittedAt: { type: Date },
@@ -51,7 +59,18 @@ export interface CompanyPost {
   coverUrl: string;
   tags: string[];
   status: CompanyPostStatus;
-  payment?: { orderId?: string; paymentId?: string; amount?: number; currency?: string; paidAt?: Date | null } | null;
+  payment?: {
+    orderId?: string;
+    paymentId?: string;
+    amount?: number;
+    currency?: string;
+    paidAt?: Date | null;
+    orderAmount?: number;
+    orderCurrency?: string;
+    country?: string | null;
+    method?: string;
+    international?: boolean;
+  } | null;
   submittedAt?: Date | null;
   decidedAt?: Date | null;
   reviewNote: string;

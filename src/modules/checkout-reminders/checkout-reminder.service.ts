@@ -4,6 +4,7 @@ import { isDuplicateKey } from '../../lib/errors.js';
 import type { Mailer } from '../../lib/mailer.js';
 import { UserModel } from '../auth/user.model.js';
 import type { BillingService } from '../billing/billing.service.js';
+import { formatAmount } from '../billing/billing.service.js';
 import type { BriefAccessService } from '../brief-access/brief-access.service.js';
 import { CompanyModel } from '../companies/company.model.js';
 import type { PaymentActivityService } from '../payment-activity/payment-activity.service.js';
@@ -32,10 +33,8 @@ const LEASE_MS = 10 * 60 * 1000;
 const BATCH = 200;
 const TICK_MS = 10 * 60 * 1000;
 
-const formatUsd = (cents: number) => {
-  const dollars = cents / 100;
-  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
-};
+/** "$6" or "₹520": the reminder shows the price in the currency the company was paying in. */
+const priceText = (minor: number, currency: string | undefined) => formatAmount(minor, currency === 'INR' ? 'INR' : 'USD');
 
 /**
  * Emails companies that pressed a Pay button (Verified plan, sponsored place, blog post) but
@@ -177,28 +176,31 @@ export class CheckoutReminderService {
   private itemFor(attempt: PaymentAttempt | null, prices: Awaited<ReturnType<BillingService['planPrices']>>): Pick<ReminderInput, 'item' | 'alternative' | 'payUrl'> {
     if (attempt?.product === 'blog-post') {
       return {
-        item: { product: 'blog-post', title: 'company blog post', price: formatUsd(attempt.amount), per: 'one time', note: attempt.label || 'Written by you, published by our team' },
+        item: { product: 'blog-post', title: 'company blog post', price: priceText(attempt.amount, attempt.currency), per: 'one time', note: attempt.label || 'Written by you, published by our team' },
         payUrl: this.link('/dashboard/company/blog'),
       };
     }
     if (attempt?.product === 'sponsor') {
       return {
-        item: { product: 'sponsor', title: 'sponsored place', price: formatUsd(attempt.amount), per: 'a month', note: attempt.label ? `Top of ${attempt.label}` : 'Autopay, cancel any time' },
+        item: { product: 'sponsor', title: 'sponsored place', price: priceText(attempt.amount, attempt.currency), per: 'a month', note: attempt.label ? `Top of ${attempt.label}` : 'Autopay, cancel any time' },
         payUrl: this.link('/dashboard/company/sponsored'),
       };
     }
     const yearly = attempt?.interval === 'yearly';
+    const currency = attempt?.currency === 'INR' ? 'INR' : 'USD';
+    const monthly = prices['verified-monthly'][currency];
+    const yearlyPrice = prices['verified-yearly'][currency];
     return {
       item: {
         product: 'verified',
         title: `Verified plan, ${yearly ? 'yearly' : 'monthly'}`,
-        price: formatUsd(yearly ? prices['verified-yearly'] : prices['verified-monthly']),
+        price: priceText(attempt?.amount ?? (yearly ? yearlyPrice : monthly), currency),
         per: yearly ? 'a year' : 'a month',
         note: 'Autopay, cancel any time',
       },
       alternative: yearly
-        ? `Or choose monthly: ${formatUsd(prices['verified-monthly'])} a month`
-        : `Or choose yearly: ${formatUsd(prices['verified-yearly'])} a year`,
+        ? `Or choose monthly: ${priceText(monthly, currency)} a month`
+        : `Or choose yearly: ${priceText(yearlyPrice, currency)} a year`,
       payUrl: this.link('/dashboard/company/verified'),
     };
   }

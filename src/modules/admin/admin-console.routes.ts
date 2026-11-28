@@ -10,7 +10,7 @@ import { MEMBER_STATUSES, PERMISSIONS, ROLE_NAMES } from '../team/team.model.js'
 import type { TeamService } from '../team/team.service.js';
 import { EXPORT_TYPES, type AdminConsoleService } from './admin-console.service.js';
 import { objectId, paging } from './admin.routes.js';
-import { planPricesBody } from '../billing/billing.schemas.js';
+import { pricesBody } from '../billing/billing.schemas.js';
 import type { BillingService } from '../billing/billing.service.js';
 import type { CategoryService } from '../categories/category.service.js';
 import { REPORT_STATUSES } from '../reviews/review-report.model.js';
@@ -93,8 +93,8 @@ export const adminConsoleRoutes: FastifyPluginAsyncZod<ConsoleDeps> = async (app
     return reply.code(204).send();
   });
   app.get('/settings/billing', async () => billing.settingsForAdmin());
-  app.put('/settings/billing', { schema: { body: planPricesBody } }, async (request, reply) => {
-    await billing.savePlanPrices(request.body);
+  app.put('/settings/billing', { schema: { body: pricesBody } }, async (request, reply) => {
+    await billing.prices.save(request.body.prices, actorOf(request.headers) || 'admin');
     site.revalidate();
     return reply.code(204).send();
   });
