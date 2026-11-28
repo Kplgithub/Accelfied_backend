@@ -402,3 +402,9 @@ export interface ApprovedCheck extends Omit<AdminVerification, 'company' | 'stat
   approvedBy: string | null;
   approvedAt: string | null;
 }
+
+/** A live listing with the admin who put it live. Both null: it went live without an admin approval. */
+export interface ApprovedListing extends AdminCompany {
+  approvedBy: string | null;
+  approvedAt: string | null;
+}

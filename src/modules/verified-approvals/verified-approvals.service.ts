@@ -1,13 +1,19 @@
 import { Types, type PipelineStage } from 'mongoose';
 import { toPage, type Page } from '../../lib/request.js';
 import { SubscriptionModel, VerificationModel, type SubscriptionStatus } from '../billing/billing.model.js';
+import { CompanyModel, type Company } from '../companies/company.model.js';
 import { AuditModel } from '../team/team.model.js';
 
 /** The admin route that approves or rejects a Verified check; every call is in the activity log with the admin's email. */
 const DECISION_ROUTE = '/v1/admin/verifications/:id';
+/** The admin route that puts a listing live ("Approve and put live" in Listings). */
+const LISTING_ROUTE = '/v1/admin/companies/:id';
 
 export const APPROVED_BY = ['all', 'me', 'others'] as const;
 export type ApprovedBy = (typeof APPROVED_BY)[number];
+/** Live listings: also "direct", for listings that went live without an admin approval (invite profiles, imports). */
+export const LISTING_BY = ['all', 'me', 'others', 'direct'] as const;
+export type ListingBy = (typeof LISTING_BY)[number];
 export const BADGE_FILTERS = ['all', 'live', 'off'] as const;
 export type BadgeFilter = (typeof BADGE_FILTERS)[number];
 
@@ -42,6 +48,8 @@ export class VerifiedApprovalsService {
     this.indexes ??= Promise.all([
       AuditModel.collection.createIndex({ targetId: 1, at: -1 }, { name: 'verification_decisions_target', partialFilterExpression: { route: DECISION_ROUTE } }),
       AuditModel.collection.createIndex({ actor: 1, at: -1 }, { name: 'verification_decisions_actor', partialFilterExpression: { route: DECISION_ROUTE } }),
+      AuditModel.collection.createIndex({ targetId: 1, at: -1 }, { name: 'listing_decisions_target', partialFilterExpression: { route: LISTING_ROUTE } }),
+      AuditModel.collection.createIndex({ actor: 1, at: -1 }, { name: 'listing_decisions_actor', partialFilterExpression: { route: LISTING_ROUTE } }),
     ]).catch(() => {
       this.indexes = null;
     });
@@ -95,6 +103,41 @@ export class VerifiedApprovalsService {
     return toPage(items, result?.total[0]?.n ?? 0, page, limit);
   }
 
+  /**
+   * Live listings with the admin who put each one live. "me" and "others" list only
+   * listings an admin approved; listings that went live another way (imports, invite
+   * profiles) show under "all" with no approver.
+   */
+  async listings(filter: { approvedBy: ListingBy; actor: string }, page: number, limit: number): Promise<Page<Company & { approvedBy: string | null; approvedAt: Date | null }>> {
+    await this.ensureIndexes();
+    const actor = filter.actor.trim().toLowerCase();
+    const query: Record<string, unknown> = { status: 'published' };
+    if (filter.approvedBy !== 'all') {
+      const approved = { route: LISTING_ROUTE, method: 'PATCH', 'detail.status': 'published' };
+      const toIds = (ids: string[]) => ids.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+      if (filter.approvedBy === 'direct') {
+        query._id = { $nin: toIds(await AuditModel.distinct('targetId', approved)) };
+      } else {
+        const mine: string[] = actor ? await AuditModel.distinct('targetId', { ...approved, actor }) : [];
+        const mineSet = new Set(mine);
+        const ids = filter.approvedBy === 'me' ? mine : (await AuditModel.distinct('targetId', { ...approved, actor: { $ne: actor } })).filter((id: string) => !mineSet.has(id));
+        query._id = { $in: toIds(ids) };
+      }
+    }
+    const sort: Record<string, 1 | -1> = filter.approvedBy === 'all' ? { createdAt: 1 } : { publishedAt: -1, _id: -1 };
+    const [rows, total] = await Promise.all([
+      CompanyModel.find(query).sort(sort).skip((page - 1) * limit).limit(limit).lean<Company[]>(),
+      CompanyModel.countDocuments(query),
+    ]);
+    const approvals = await this.latest(LISTING_ROUTE, 'published', rows.map((row) => String(row._id)));
+    const items = rows.map((row) => {
+      const approval = approvals.get(String(row._id));
+      // approvedBy null + approvedAt set: approved, but the log has no admin email. Both null: went live directly.
+      return { ...row, approvedBy: approval?.actor && approval.actor !== 'unknown' ? approval.actor : null, approvedAt: approval?.at ?? null };
+    });
+    return toPage(items, total, page, limit);
+  }
+
   /** Verification ids this admin approved. One approval per check, so the list stays small. */
   private async approvedIdsBy(actor: string): Promise<Types.ObjectId[]> {
     const ids: string[] = await AuditModel.distinct('targetId', { route: DECISION_ROUTE, actor, method: 'PATCH', 'detail.status': 'approved' });
@@ -102,9 +145,14 @@ export class VerifiedApprovalsService {
   }
 
   /** The latest approval in the log for each check on the page. */
-  private async approvals(ids: string[]): Promise<Map<string, { actor: string; at: Date }>> {
+  private approvals(ids: string[]): Promise<Map<string, { actor: string; at: Date }>> {
+    return this.latest(DECISION_ROUTE, 'approved', ids);
+  }
+
+  /** The latest logged change to `status` on each record, from one admin route. */
+  private async latest(route: string, status: string, ids: string[]): Promise<Map<string, { actor: string; at: Date }>> {
     if (ids.length === 0) return new Map();
-    const entries = await AuditModel.find({ route: DECISION_ROUTE, targetId: { $in: ids }, method: 'PATCH', 'detail.status': 'approved' }, { targetId: 1, actor: 1, at: 1 })
+    const entries = await AuditModel.find({ route, targetId: { $in: ids }, method: 'PATCH', 'detail.status': status }, { targetId: 1, actor: 1, at: 1 })
       .sort({ at: -1 })
       .lean<Array<{ targetId: string; actor: string; at: Date }>>();
     const map = new Map<string, { actor: string; at: Date }>();
