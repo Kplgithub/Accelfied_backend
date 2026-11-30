@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { BarList } from '@/components/bar-list';
 import { TrendChart, type Point } from '@/components/trend-chart';
 import { Card, PageHeader } from '@/components/ui';
-import { adminGet } from '@/lib/api';
+import { adminGet, ApiError } from '@/lib/api';
 import { requirePermission } from '@/lib/auth';
 import { formatCount } from '@/lib/format';
 
@@ -65,7 +65,15 @@ export default async function JourneyPage({ searchParams }: PageProps<'/journey'
   await requirePermission('analytics');
   const asked = Number((await searchParams).days);
   const days = RANGES.find((range) => range.days === asked)?.days ?? 30;
-  const data = await adminGet<JourneySummary | null>('/journey', { days });
+  let data: JourneySummary | null = null;
+  let apiOutdated = false;
+  try {
+    data = await adminGet<JourneySummary | null>('/journey', { days });
+  } catch (error) {
+    // An API server still running an older build has no /journey route yet.
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+    apiOutdated = true;
+  }
 
   const totals = data?.totals ?? { visitors: 0, invite: 0, search: 0, personalLink: 0, referral: 0, direct: 0 };
   const biggest = data?.topDropOffs[0] ?? null;
@@ -90,6 +98,12 @@ export default async function JourneyPage({ searchParams }: PageProps<'/journey'
           </nav>
         }
       />
+
+      {apiOutdated && (
+        <p role="status" className="mb-6 rounded-xl border border-line bg-danger-tint px-4 py-3 text-sm text-danger">
+          The API server has not been updated with user journey tracking yet. Pull, build and restart accelfied-api, then reload this page.
+        </p>
+      )}
 
       <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         <StatTile label="Tracked journeys" value={formatCount(totals.visitors)} />
