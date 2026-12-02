@@ -4,6 +4,7 @@ import { loadEnv } from './config/env.js';
 import { connectMongo, disconnectMongo } from './db/mongo.js';
 import { Cache } from './lib/cache.js';
 import mongoose from 'mongoose';
+import { FallbackMailer } from './lib/fallback-mailer.js';
 import { LogMailer, MailQueue, SmtpMailer, type Mailer } from './lib/mailer.js';
 import { LocalStorage } from './lib/storage.js';
 import { WebsiteNotifier } from './lib/website.js';
@@ -22,10 +23,20 @@ const website = new WebsiteNotifier(env.WEBSITE_REVALIDATE_URL, env.WEBSITE_REVA
 );
 // Emails go through a background queue. Without SMTP settings they are written to the log.
 let logMail: (message: { to: string; subject: string; text: string }) => void = () => undefined;
-const driver: Mailer =
+const smtp: Mailer | null =
   env.MAIL_DRIVER === 'smtp'
     ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.MAIL_FROM })
-    : new LogMailer((message) => logMail(message));
+    : null;
+// Backup provider: Mailjet over SMTP, used only after the main provider's daily limit is reached.
+const backup: Mailer | null =
+  smtp && env.MAILJET_API_KEY && env.MAILJET_API_SECRET
+    ? new SmtpMailer({ host: 'in-v3.mailjet.com', port: 587, secure: false, user: env.MAILJET_API_KEY, pass: env.MAILJET_API_SECRET, from: env.MAIL_FROM })
+    : null;
+const driver: Mailer = smtp
+  ? backup
+    ? new FallbackMailer(smtp, backup, (message) => logError(message, undefined))
+    : smtp
+  : new LogMailer((message) => logMail(message));
 const mailer = new MailQueue(driver, (message, error) => logError(message, error));
 const storage = new LocalStorage(env.UPLOAD_DIR, env.UPLOAD_PUBLIC_URL ?? `${env.WEBSITE_URL.replace(/\/+$/, '')}/uploads`);
 const services = createServices(cache, {

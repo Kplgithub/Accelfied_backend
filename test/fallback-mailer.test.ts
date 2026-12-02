@@ -1,0 +1,140 @@
+import net from 'node:net';
+import { describe, expect, it } from 'vitest';
+import { FallbackMailer, isQuotaError, istDay } from '../src/lib/fallback-mailer.js';
+import { SmtpMailer, type MailMessage, type Mailer } from '../src/lib/mailer.js';
+
+const msg: MailMessage = { to: 'a@example.org', subject: 'Hi', text: 'Hello' };
+
+function recorder(fail?: () => Error | null): Mailer & { sent: MailMessage[] } {
+  const sent: MailMessage[] = [];
+  return {
+    sent,
+    async send(message) {
+      const error = fail?.();
+      if (error) throw error;
+      sent.push(message);
+    },
+  };
+}
+
+const quota = () => Object.assign(new Error('552 Daily sending limit reached'), { responseCode: 552 });
+
+describe('isQuotaError', () => {
+  it('recognises limit errors but not per-email problems', () => {
+    expect(isQuotaError(quota())).toBe(true);
+    expect(isQuotaError(Object.assign(new Error('x'), { responseCode: 429 }))).toBe(true);
+    expect(isQuotaError(new Error('Your account has exceeded its quota'))).toBe(true);
+    expect(isQuotaError(new Error('550 Mailbox unavailable: no such user'))).toBe(false);
+    expect(isQuotaError(new Error('connect ETIMEDOUT'))).toBe(false);
+    expect(isQuotaError(null)).toBe(false);
+  });
+});
+
+describe('FallbackMailer', () => {
+  it('uses the main provider until its limit is hit, then the backup for the rest of the IST day', async () => {
+    let now = new Date('2026-12-02T10:00:00Z');
+    let exhausted = false;
+    const main = recorder(() => (exhausted ? quota() : null));
+    const backup = recorder();
+    const logs: string[] = [];
+    const mailer = new FallbackMailer(main, backup, (m) => logs.push(m), () => now);
+
+    await mailer.send(msg);
+    expect(main.sent).toHaveLength(1);
+
+    exhausted = true;
+    await mailer.send(msg); // hits the limit, resent through the backup
+    expect(backup.sent).toHaveLength(1);
+    expect(mailer.usingBackup).toBe(true);
+    expect(logs).toHaveLength(1);
+
+    exhausted = false; // even if main would work, stay on backup today
+    now = new Date('2026-12-02T18:00:00Z'); // 23:30 IST, same IST day
+    await mailer.send(msg);
+    expect(backup.sent).toHaveLength(2);
+    expect(main.sent).toHaveLength(1);
+
+    now = new Date('2026-12-02T18:31:00Z'); // 00:01 IST next day
+    await mailer.send(msg);
+    expect(main.sent).toHaveLength(2);
+    expect(mailer.usingBackup).toBe(false);
+  });
+
+  it('does not switch for other errors', async () => {
+    const main = recorder(() => new Error('550 no such user'));
+    const backup = recorder();
+    const mailer = new FallbackMailer(main, backup);
+    await expect(mailer.send(msg)).rejects.toThrow('no such user');
+    expect(backup.sent).toHaveLength(0);
+    expect(mailer.usingBackup).toBe(false);
+  });
+
+  it('reports the backup error when both fail', async () => {
+    const mailer = new FallbackMailer(recorder(quota), recorder(() => new Error('backup down')));
+    await expect(mailer.send(msg)).rejects.toThrow('backup down');
+  });
+
+  it('computes the IST day', () => {
+    expect(istDay(new Date('2026-12-02T18:29:00Z'))).toBe('2026-12-02');
+    expect(istDay(new Date('2026-12-02T18:30:00Z'))).toBe('2026-12-03');
+  });
+});
+
+/** Minimal SMTP server: answers like a provider; `reject` makes it refuse mail with a limit error. */
+function fakeSmtp(reject: boolean): Promise<{ port: number; mails: string[]; close: () => void }> {
+  const mails: string[] = [];
+  const server = net.createServer((socket) => {
+    let data = false;
+    let body = '';
+    socket.write('220 fake ESMTP\r\n');
+    let buffer = '';
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString();
+      let index;
+      while ((index = buffer.indexOf('\r\n')) >= 0) {
+        const line = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        if (data) {
+          if (line === '.') {
+            data = false;
+            mails.push(body);
+            socket.write('250 queued\r\n');
+          } else body += line + '\n';
+          continue;
+        }
+        const cmd = line.slice(0, 4).toUpperCase();
+        if (cmd === 'EHLO' || cmd === 'HELO') socket.write('250 fake\r\n');
+        else if (cmd === 'MAIL') socket.write(reject ? '552 5.2.0 Daily sending limit reached\r\n' : '250 ok\r\n');
+        else if (cmd === 'RCPT') socket.write('250 ok\r\n');
+        else if (cmd === 'DATA') {
+          data = true;
+          body = '';
+          socket.write('354 go\r\n');
+        } else if (cmd === 'QUIT') socket.end('221 bye\r\n');
+        else socket.write('250 ok\r\n');
+      }
+    });
+  });
+  return new Promise((resolve) =>
+    server.listen(0, '127.0.0.1', () =>
+      resolve({ port: (server.address() as net.AddressInfo).port, mails, close: () => server.close() }),
+    ),
+  );
+}
+
+describe('FallbackMailer over real SMTP', () => {
+  it('moves from a provider that refuses with a limit error to the backup', async () => {
+    const limited = await fakeSmtp(true);
+    const backup = await fakeSmtp(false);
+    const config = (port: number) => ({ host: '127.0.0.1', port, secure: false, user: '', pass: '', from: 'Accelfied <contact@accelfied.com>' });
+    const mailer = new FallbackMailer(new SmtpMailer(config(limited.port)), new SmtpMailer(config(backup.port)));
+    await mailer.send({ ...msg, replyTo: 'accelfied@gmail.com' });
+    expect(mailer.usingBackup).toBe(true);
+    expect(limited.mails).toHaveLength(0);
+    expect(backup.mails).toHaveLength(1);
+    expect(backup.mails[0]).toContain('Subject: Hi');
+    expect(backup.mails[0]).toContain('contact@accelfied.com');
+    limited.close();
+    backup.close();
+  });
+});
