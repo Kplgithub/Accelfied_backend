@@ -60,6 +60,13 @@ const envSchema = z.object({
   SMTP_SECURE: booleanString,
   SMTP_USER: z.string().default(''),
   SMTP_PASS: z.string().default(''),
+  /**
+   * Backup email provider (Mailjet). When both are set and the main provider says its
+   * daily limit is used up, emails go through Mailjet for the rest of that Indian day.
+   * The sender in MAIL_FROM must be verified in Mailjet too.
+   */
+  MAILJET_API_KEY: z.string().default(''),
+  MAILJET_API_SECRET: z.string().default(''),
   /** Sender, for example: Accelfied <no-reply@accelfied.com> */
   MAIL_FROM: z.string().default('Accelfied <no-reply@accelfied.com>'),
   /** Our inbox for contact form messages. Empty turns those emails off (they are still saved). */

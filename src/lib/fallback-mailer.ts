@@ -1,0 +1,62 @@
+import type { MailMessage, Mailer } from './mailer.js';
+
+/** The calendar day in India (IST, UTC+5:30), for example `2026-12-02`. */
+export function istDay(now: Date): string {
+  return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+/**
+ * True when a provider refused the email because its sending limit is used up
+ * (Brevo free plan: 300 a day), as opposed to a problem with one email such as a
+ * bad address. Provider errors carry the SMTP reply text and sometimes an HTTP status.
+ */
+export function isQuotaError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { message, response, responseCode, code } = error as {
+    message?: unknown;
+    response?: unknown;
+    responseCode?: unknown;
+    code?: unknown;
+  };
+  if (responseCode === 429 || code === 'ETOOMANYREQUESTS') return true;
+  const text = [message, response].filter((value): value is string => typeof value === 'string').join(' ');
+  return /daily (sending )?(limit|quota)|sending (limit|quota)|(limit|quota)[^.]{0,30}(reached|exceeded|exhausted)|(reached|exceeded)[^.]{0,30}(limit|quota)|quota|rate.?limit|too many (emails|messages|requests)/i.test(text);
+}
+
+/**
+ * Sends through the main provider and moves to the backup provider when the main one
+ * says its daily limit is used up. The email that hit the limit is sent again through
+ * the backup straight away, so nothing is lost. For the rest of that Indian day every
+ * email goes to the backup; the next day the main provider is tried first again.
+ */
+export class FallbackMailer implements Mailer {
+  private backupDay: string | null = null;
+
+  constructor(
+    private readonly main: Mailer,
+    private readonly backup: Mailer,
+    private readonly log: (message: string) => void = () => undefined,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  get delivers(): boolean {
+    return this.main.delivers !== false;
+  }
+
+  /** True while today's emails go through the backup provider. */
+  get usingBackup(): boolean {
+    return this.backupDay === istDay(this.now());
+  }
+
+  async send(message: MailMessage): Promise<void> {
+    if (this.usingBackup) return this.backup.send(message);
+    try {
+      await this.main.send(message);
+    } catch (error) {
+      if (!isQuotaError(error)) throw error;
+      this.backupDay = istDay(this.now());
+      this.log('Main email provider limit reached: sending through the backup provider for the rest of today (IST).');
+      await this.backup.send(message);
+    }
+  }
+}
