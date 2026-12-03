@@ -218,3 +218,17 @@ describe('admin auth', () => {
     expect((await app.inject({ url: '/v1/admin/reviews', headers: { 'x-admin-key': 'wrong' } })).statusCode).toBe(401);
   });
 });
+
+describe('repeat reviews', () => {
+  it('blocks Gmail dot and plus aliases and a second email from the same account', async () => {
+    const { slug } = await publishedCompany({ name: 'Alias Guard', website: 'https://aliasguard.example.com' });
+    const user = await asUser(app, 'priya.shah@gmail.com');
+    const send = (headers: Record<string, string>) => app.inject({ method: 'POST', url: '/v1/reviews', headers, payload: reviewPayload(slug) });
+    expect((await send(user)).statusCode).toBe(201);
+    const alias = await asUser(app, 'priyashah+work@gmail.com');
+    expect((await send(alias)).statusCode).toBe(409);
+    const dotted = await asUser(app, 'p.riya.shah@googlemail.com');
+    expect((await send(dotted)).statusCode).toBe(409);
+    expect((await send(user)).statusCode).toBe(409);
+  });
+});
