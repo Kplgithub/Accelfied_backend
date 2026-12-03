@@ -52,6 +52,27 @@ export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; repor
     },
   );
 
+  app.get(
+    '/me/reviews/:id',
+    { onRequest: requireAuth(auth), schema: { params: z.object({ id: z.string().max(40) }) } },
+    async (request, reply) => {
+      reply.header('cache-control', 'private, no-store');
+      const review = await reviews.getOwn(request.params.id, currentAuth(request).user);
+      if (!review) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Review not found' } });
+      return review;
+    },
+  );
+
+  app.put(
+    '/me/reviews/:id',
+    {
+      onRequest: requireAuth(auth),
+      schema: { params: z.object({ id: z.string().max(40) }), body: createReviewBody },
+      config: { rateLimit: { max: 10, timeWindow: '10 minutes' } },
+    },
+    async (request) => reviews.updateOwn(request.params.id, request.body, currentAuth(request).user),
+  );
+
   app.post(
     '/reviews/:id/report',
     {

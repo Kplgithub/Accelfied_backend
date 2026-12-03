@@ -110,6 +110,74 @@ export class ReviewService implements ReviewRatingSource {
     return hasActiveReview(await this.companies.getIdBySlug(slug), author.id, author.email);
   }
 
+  /** One of the account's own reviews, with the fields the edit form needs. Null when it is not theirs. */
+  async getOwn(id: string, author: UserDto): Promise<OwnReviewDto | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const review = await ReviewModel.findOne({ _id: id, authorUserId: author.id }, { ipHash: 0, moderationNote: 0 }).lean<Review>();
+    if (!review) return null;
+    const company = await CompanyModel.findById(review.companyId, { slug: 1, name: 1 }).lean<{ slug: string; name: string }>();
+    if (!company) return null;
+    return {
+      ...toReviewDto(review),
+      status: review.status,
+      company: { slug: company.slug, name: company.name },
+      // The author sees their own answers, even when the review is anonymous in public.
+      reviewer: {
+        name: review.reviewer.name,
+        jobTitle: review.reviewer.jobTitle,
+        companyName: review.reviewer.companyName,
+        industry: review.reviewer.industry,
+        companySize: review.reviewer.companySize,
+        location: review.reviewer.location,
+      },
+      anonymous: review.reviewer.anonymous,
+      ongoing: review.project.ongoing,
+      startedOn: review.project.startedOn.toISOString().slice(0, 7),
+      endedOn: review.project.endedOn ? review.project.endedOn.toISOString().slice(0, 7) : null,
+    };
+  }
+
+  /**
+   * Lets a client change their own pending or published review. The edited review goes back
+   * to the team for a check, so nothing reaches the public profile unchecked.
+   */
+  async updateOwn(id: string, body: CreateReviewBody, author: UserDto): Promise<{ id: string; status: ReviewStatus }> {
+    if (!Types.ObjectId.isValid(id)) throw notFound('Review not found');
+    const existing = await ReviewModel.findOne({ _id: id, authorUserId: author.id }, { status: 1, companyId: 1 }).lean<Pick<Review, '_id' | 'status' | 'companyId'>>();
+    if (!existing) throw notFound('Review not found');
+    if (existing.status === 'rejected') throw conflict('This review was declined and cannot be edited. You can write a new one.');
+    const serviceName = await this.categories.nameOf(body.project.serviceSlug);
+    if (!serviceName) throw new HttpError(400, 'VALIDATION_ERROR', 'Unknown service');
+
+    await ReviewModel.updateOne(
+      { _id: id },
+      {
+        $set: {
+          reviewer: { ...body.reviewer, email: author.email },
+          project: {
+            title: body.project.title,
+            serviceSlug: body.project.serviceSlug,
+            serviceName,
+            budget: body.project.budget,
+            startedOn: monthToDate(body.project.startedOn),
+            endedOn: body.project.endedOn ? monthToDate(body.project.endedOn) : undefined,
+            ongoing: body.project.ongoing,
+          },
+          ratings: body.ratings,
+          content: body.content,
+          status: 'pending',
+          verified: false,
+        },
+        $unset: { publishedAt: '' },
+      },
+    );
+    if (existing.status === 'published') {
+      await this.companies.recomputeRating(existing.companyId, this);
+      await Promise.all([this.cache.bump(`reviews:${existing.companyId}`), this.cache.bump('reviews:recent')]);
+    }
+    return { id, status: 'pending' };
+  }
+
   async moderate(id: string, status: ReviewStatus, options: { verified?: boolean; note?: string }): Promise<void> {
     if (!Types.ObjectId.isValid(id)) throw notFound('Review not found');
     const update: Record<string, unknown> = { status };
@@ -270,4 +338,13 @@ export interface AuthoredReviewDto extends OwnedReviewDto {
 
 function monthToDate(month: string): Date {
   return new Date(`${month}-01T00:00:00.000Z`);
+}
+
+export interface OwnReviewDto extends ReviewDto {
+  status: ReviewStatus;
+  company: { slug: string; name: string };
+  anonymous: boolean;
+  ongoing: boolean;
+  startedOn: string;
+  endedOn: string | null;
 }

@@ -243,3 +243,29 @@ describe('review status for a signed-in client', () => {
     expect(await status()).toBe(true);
   });
 });
+
+describe('editing your own review', () => {
+  it('lets the author edit, sends it back to the team, and blocks other accounts', async () => {
+    const { slug } = await publishedCompany({ name: 'Edit Me', website: 'https://editme.example.com' });
+    const author = await asUser(app, 'editor.client@fabrikam.example.com');
+    const created = await app.inject({ method: 'POST', url: '/v1/reviews', headers: author, payload: reviewPayload(slug) });
+    const { id } = created.json<{ id: string }>();
+    await app.inject({ method: 'PATCH', url: `/v1/admin/reviews/${id}`, headers: admin, payload: { status: 'published' } });
+    const before = (await app.inject({ url: `/v1/companies/${slug}` })).json<{ rating: { count: number } }>();
+    expect(before.rating.count).toBe(1);
+
+    const edited = reviewPayload(slug);
+    edited.content.results = 'After the edit: delivery was on time and the numbers held up well over three months.';
+    const put = await app.inject({ method: 'PUT', url: `/v1/me/reviews/${id}`, headers: author, payload: edited });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ status: 'pending' });
+    const after = (await app.inject({ url: `/v1/companies/${slug}` })).json<{ rating: { count: number } }>();
+    expect(after.rating.count).toBe(0);
+    const own = (await app.inject({ url: `/v1/me/reviews/${id}`, headers: author })).json<{ content: { results: string } }>();
+    expect(own.content.results).toContain('After the edit');
+
+    const other = await asUser(app, 'someone.else@fabrikam.example.com');
+    expect((await app.inject({ method: 'PUT', url: `/v1/me/reviews/${id}`, headers: other, payload: edited })).statusCode).toBe(404);
+    expect((await app.inject({ url: `/v1/me/reviews/${id}`, headers: other })).statusCode).toBe(404);
+  });
+});
