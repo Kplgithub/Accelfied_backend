@@ -92,7 +92,7 @@ describe('adding the daily invites on the server (send-invites.mjs against the r
     const file = join(dir, `ready-${Date.now()}.csv`);
     await writeFile(file, csv);
     const { stdout } = await run('node', ['scripts/send-invites.mjs', file], {
-      env: { ...process.env, ADMIN_API_KEY: ADMIN_KEY, INVITE_API_URL: api, ...env },
+      env: { ...process.env, ADMIN_API_KEY: ADMIN_KEY, INVITE_API_URL: api, MAILJET_API_KEY: '', MAILJET_API_SECRET: '', ...env },
     });
     return stdout;
   }
@@ -141,7 +141,47 @@ describe('adding the daily invites on the server (send-invites.mjs against the r
     const next = await send(csv, { INVITE_FOLLOW_UPS: 'false' });
     expect(next).toContain('SKIP first.example (invited before)');
     // Queued first emails count towards the next 24 hours too.
-    expect(next).toContain('READY 5 NEW 1 FOLLOW_UPS_NEXT_24H 3 BUDGET 250 ALLOWED 100');
+    expect(next).toContain('READY 5 NEW 1 FOLLOW_UPS_NEXT_24H 3 BUDGET 250 ALLOWED 247');
     expect(next).toContain('CREATED 0 SKIPPED_BY_API {"Already has an Accelfied account":1}');
+  });
+
+  it('keeps the follow-up days within the budget too, and counts Mailjet in the default budget', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    // Two invites sent yesterday: their first follow-up is due in 3 days, the last one 7 days after that.
+    await app.inject({
+      method: 'POST',
+      url: '/v1/admin/company-invites',
+      headers: { 'x-admin-key': ADMIN_KEY },
+      payload: { invites: [
+        { email: 'hi@later-one.example', companyName: 'Later One', website: 'later-one.example' },
+        { email: 'hi@later-two.example', companyName: 'Later Two', website: 'later-two.example' },
+      ] },
+    });
+    await CompanyInviteModel.updateMany(
+      { email: /@later-(one|two)\.example$/ },
+      { $set: { status: 'sent', sendCount: 1, maxSends: 3, nextSendAt: new Date(Date.now() + 3 * day + 60 * 60 * 1000) } },
+    );
+    const csv = [
+      'email,company,website',
+      'hello@alpha.example,Alpha Soft,https://alpha.example',
+      'hello@beta.example,Beta Web,https://beta.example',
+      'hello@gamma.example,Gamma Apps,https://gamma.example',
+    ].join('\n');
+    // From the first test: oldinvite is due today and on day 7; first and second today, day 3 and day 10.
+    // So today holds 3 emails and days 3 and 10 hold 4 each. Budget 6 leaves room for 3 today
+    // but only 2 on the follow-up days, so 2 new invites go out.
+    const out = await send(csv, { INVITE_DAILY_BUDGET: '6' });
+    expect(out).toContain('PLANNED_EMAILS day0=3 day3=4 day10=4');
+    expect(out).toContain('READY 3 NEW 3 FOLLOW_UPS_NEXT_24H 3 BUDGET 6 ALLOWED 2');
+    expect(out).toContain('HELD_BACK 1');
+    expect(out).toContain('CREATED 2');
+
+    // With the Mailjet keys in the server .env the default budget covers both providers.
+    const both = await send('email,company,website\n', { MAILJET_API_KEY: 'key', MAILJET_API_SECRET: 'secret' });
+    expect(both).toContain('MAILJET_BACKUP true');
+    expect(both).toMatch(/BUDGET 420 ALLOWED \d+/);
+    const one = await send('email,company,website\n');
+    expect(one).toContain('MAILJET_BACKUP false');
+    expect(one).toContain('BUDGET 250');
   });
 });

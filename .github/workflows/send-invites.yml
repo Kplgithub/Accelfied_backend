@@ -6,8 +6,9 @@
 #    key from the server's .env (the admin key never leaves the server). The server's invite worker
 #    sends the first email within 5 minutes, then the follow-ups after 3 and 7 more days.
 # Uses the same secrets as deploy.yml (SSH_HOST, SSH_USER, SSH_PRIVATE_KEY).
-# Optional repository variables: INVITE_LIMIT (new invites per run, default 100),
-# INVITE_DAILY_BUDGET (emails a day incl. follow-ups, default 250 for the Brevo free plan of 300),
+# Optional repository variables: INVITE_LIMIT (new invites per run, default 300),
+# INVITE_DAILY_BUDGET (invite emails a day incl. follow-ups; default 420 when the Mailjet keys are in
+# the server .env, Brevo 300 + Mailjet 200, else 250 for Brevo alone),
 # INVITE_FOLLOW_UPS (false = first email only),
 # INVITE_PREPARE_PROFILES (false = plain invites without a ready profile + set-password link).
 # The repository is public: logs show company hosts and counts, never email addresses.
