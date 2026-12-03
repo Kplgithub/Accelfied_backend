@@ -9,10 +9,14 @@
  * before under another email. The API itself skips emails that were invited before or
  * that have an account. The invite worker on the server then sends the emails.
  *
- * Email budget: the mail plan allows a fixed number of emails a day (Brevo free: 300).
- * New invites are capped so that new invites + follow-ups due in the next 24 hours stay
- * within INVITE_DAILY_BUDGET (default 250, which leaves room for sign-in codes and other
- * site mail). INVITE_LIMIT caps new invites per run (default 100).
+ * Email budget: the mail plans allow a fixed number of emails a day (Brevo free: 300, and
+ * Mailjet free: 200 more once Brevo's limit is reached, see src/lib/fallback-mailer.ts).
+ * Every new invite sends its first email today and its follow-ups 3 and 10 days later, so
+ * new invites are capped so that today, day 3 and day 10 each stay within
+ * INVITE_DAILY_BUDGET, counting the emails already planned for those days. The default is
+ * 420 when the Mailjet keys are in the server .env (500 a day in all) and 250 without them
+ * (Brevo alone), which leaves about 80 / 50 emails for sign-in codes and other site mail.
+ * INVITE_LIMIT caps new invites per run (default 300).
  * INVITE_FOLLOW_UPS=false sends the first email only.
  * INVITE_PREPARE_PROFILES=false sends plain invites. By default the server publishes a
  * profile and makes a password-less account for each company and the email carries a
@@ -29,11 +33,17 @@ const key = process.env.ADMIN_API_KEY;
 if (!key) throw new Error('ADMIN_API_KEY is not set');
 const api = process.env.INVITE_API_URL || `http://127.0.0.1:${port}/v1`;
 const headers = { 'content-type': 'application/json', 'x-admin-key': key, 'x-admin-actor': 'daily-invites' };
-const limit = positive(process.env.INVITE_LIMIT, 100);
-const budget = positive(process.env.INVITE_DAILY_BUDGET, 250);
+/** True when the server can send through Mailjet after Brevo's daily limit (same rule as src/server.ts). */
+const mailjet = Boolean(process.env.MAILJET_API_KEY && process.env.MAILJET_API_SECRET);
+const limit = positive(process.env.INVITE_LIMIT, 300);
+const budget = positive(process.env.INVITE_DAILY_BUDGET, mailjet ? 420 : 250);
 const followUps = process.env.INVITE_FOLLOW_UPS !== 'false';
 const prepareProfiles = process.env.INVITE_PREPARE_PROFILES !== 'false';
 const DAY = 24 * 60 * 60 * 1000;
+/** Days between an invite's emails. Same as FOLLOW_UP_GAPS_DAYS in company-invite.service.ts. */
+const FOLLOW_UP_GAPS_DAYS = [3, 7];
+/** Days from now that hold every planned email: today, then up to 3 + 7 days later. */
+const HORIZON = 1 + FOLLOW_UP_GAPS_DAYS.reduce((sum, gap) => sum + gap, 0);
 /** For now only companies outside these cities are invited (kapil, 2026-11-21). */
 const SKIP_CITIES = /\bjaipur\b/i;
 /**
@@ -78,16 +88,28 @@ async function managedHosts() {
   return hosts;
 }
 
-/** Websites invited before, and how many follow-ups the worker sends in the next 24 hours. */
+/**
+ * Websites invited before, and how many invite emails are planned on each of the next days
+ * (index 0 = today, including overdue ones): each open invite's next email and the follow-ups after it.
+ */
 async function inviteHistory(now) {
   const hosts = new Set();
-  let dueSoon = 0;
+  const load = new Array(HORIZON).fill(0);
   for await (const invite of pages('/admin/company-invites')) {
     if (invite.website) hosts.add(hostOf(invite.website));
-    const next = invite.nextSendAt ? Date.parse(invite.nextSendAt) : NaN;
-    if (['queued', 'sent'].includes(invite.status) && next <= now + DAY && invite.sendCount < invite.maxSends) dueSoon += 1;
+    let at = invite.nextSendAt ? Date.parse(invite.nextSendAt) : NaN;
+    if (!['queued', 'sent'].includes(invite.status) || !Number.isFinite(at)) continue;
+    for (let sent = invite.sendCount; sent < invite.maxSends; sent += 1) {
+      // Nearest whole day: the worker sends each day's invites at about the same time, so a
+      // follow-up 2.9 or 3.1 days away belongs to the same day as the one being planned now.
+      const day = Math.max(0, Math.round((at - now) / DAY));
+      if (day < HORIZON) load[day] += 1;
+      const gap = FOLLOW_UP_GAPS_DAYS[sent];
+      if (gap === undefined) break;
+      at += gap * DAY;
+    }
   }
-  return { hosts, dueSoon };
+  return { hosts, load };
 }
 
 const [file] = process.argv.slice(2);
@@ -113,11 +135,15 @@ for (const row of rows) {
   picked.push({ email: row.email, companyName: row.company.slice(0, 120), website: row.website, city: (row.city ?? '').slice(0, 80) });
 }
 
-const room = Math.max(0, budget - history.dueSoon);
+// The days a new invite sends on: today, then each follow-up.
+const sendDays = [0];
+if (followUps) for (const gap of FOLLOW_UP_GAPS_DAYS) sendDays.push(sendDays.at(-1) + gap);
+const room = Math.min(...sendDays.map((day) => Math.max(0, budget - history.load[day])));
 const allowed = Math.min(limit, room);
 const batch = picked.slice(0, allowed);
-console.log(`PREPARE_PROFILES ${prepareProfiles}`);
-console.log(`READY ${rows.length} NEW ${picked.length} FOLLOW_UPS_NEXT_24H ${history.dueSoon} BUDGET ${budget} ALLOWED ${allowed}`);
+console.log(`PREPARE_PROFILES ${prepareProfiles} MAILJET_BACKUP ${mailjet}`);
+console.log(`PLANNED_EMAILS ${sendDays.map((day) => `day${day}=${history.load[day]}`).join(' ')}`);
+console.log(`READY ${rows.length} NEW ${picked.length} FOLLOW_UPS_NEXT_24H ${history.load[0]} BUDGET ${budget} ALLOWED ${allowed}`);
 if (picked.length > allowed) console.log(`HELD_BACK ${picked.length - allowed} (daily email budget or INVITE_LIMIT)`);
 
 let created = 0;

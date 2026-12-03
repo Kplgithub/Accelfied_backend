@@ -10,8 +10,10 @@ Adding a new list file on `main` or a `claude/*` branch runs `.github/workflows/
    public email are left out.
 2. On the server, `scripts/send-invites.mjs` skips companies that already manage a listing,
    companies invited before (by website or email) and emails that have an account, then adds up to
-   100 invites. New invites plus follow-ups due in the next 24 hours stay within the daily email
-   budget (repository variable `INVITE_DAILY_BUDGET`, default 250 for the Brevo free plan of 300/day).
+   300 invites. Today, and the days their follow-ups land on (day 3 and day 10), each stay within the
+   daily email budget, counting the emails already planned for those days (repository variable
+   `INVITE_DAILY_BUDGET`; default 420 when the Mailjet keys are in the server `.env`, for Brevo 300 +
+   Mailjet 200 a day, else 250 for Brevo alone; the rest is kept for sign-in codes and other site mail).
 3. The server's invite worker sends the first email within 5 minutes, and follow-ups after 3 and 7
    more days. Follow-ups stop when the company signs up, claims its listing or unsubscribes.
 4. Ready profiles (on unless the repository variable `INVITE_PREPARE_PROFILES` is `false`): before the
