@@ -5,6 +5,7 @@ import { toPage, type Page } from '../../lib/request.js';
 import type { CategoryService } from '../categories/category.service.js';
 import type { CompanyService, ReviewRatingSource } from '../companies/company.service.js';
 import { PUBLIC_PROJECTION, toReviewDto, type ReviewDto } from './review.dto.js';
+import { hasActiveReview } from './review-duplicate.js';
 import { ReviewModel, type Review, type ReviewStatus } from './review.model.js';
 import type { CreateReviewBody, ListReviewsQuery } from './review.schemas.js';
 import type { UserDto } from '../auth/auth.dto.js';
@@ -73,6 +74,8 @@ export class ReviewService implements ReviewRatingSource {
     const serviceName = await this.categories.nameOf(body.project.serviceSlug);
     if (!serviceName) throw new HttpError(400, 'VALIDATION_ERROR', 'Unknown service');
 
+    if (await hasActiveReview(companyId, author.id, author.email)) throw conflict('You have already reviewed this company');
+
     try {
       const review = await ReviewModel.create({
         companyId,
@@ -100,6 +103,11 @@ export class ReviewService implements ReviewRatingSource {
       if (isDuplicateKey(error)) throw conflict('You have already reviewed this company');
       throw error;
     }
+  }
+
+  /** Whether this account already has a pending or published review for the company. */
+  async hasReviewed(slug: string, author: UserDto): Promise<boolean> {
+    return hasActiveReview(await this.companies.getIdBySlug(slug), author.id, author.email);
   }
 
   async moderate(id: string, status: ReviewStatus, options: { verified?: boolean; note?: string }): Promise<void> {
