@@ -232,3 +232,14 @@ describe('repeat reviews', () => {
     expect((await send(user)).statusCode).toBe(409);
   });
 });
+
+describe('review status for a signed-in client', () => {
+  it('tells the website whether the client already reviewed a company', async () => {
+    const { slug } = await publishedCompany({ name: 'Status Check', website: 'https://statuscheck.example.com' });
+    const user = await asUser(app, 'status.client@fabrikam.example.com');
+    const status = async () => (await app.inject({ url: `/v1/me/reviews/status/${slug}`, headers: user })).json<{ reviewed: boolean }>().reviewed;
+    expect(await status()).toBe(false);
+    expect((await app.inject({ method: 'POST', url: '/v1/reviews', headers: user, payload: reviewPayload(slug) })).statusCode).toBe(201);
+    expect(await status()).toBe(true);
+  });
+});

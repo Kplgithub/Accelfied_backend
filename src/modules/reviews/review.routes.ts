@@ -43,6 +43,15 @@ export const reviewRoutes: FastifyPluginAsyncZod<{ reviews: ReviewService; repor
     },
   );
 
+  app.get(
+    '/me/reviews/status/:slug',
+    { onRequest: requireAuth(auth), schema: { params: z.object({ slug: z.string().max(100) }) } },
+    async (request, reply) => {
+      reply.header('cache-control', 'private, no-store');
+      return { reviewed: await reviews.hasReviewed(request.params.slug, currentAuth(request).user) };
+    },
+  );
+
   app.post(
     '/reviews/:id/report',
     {

@@ -105,6 +105,11 @@ export class ReviewService implements ReviewRatingSource {
     }
   }
 
+  /** Whether this account already has a pending or published review for the company. */
+  async hasReviewed(slug: string, author: UserDto): Promise<boolean> {
+    return hasActiveReview(await this.companies.getIdBySlug(slug), author.id, author.email);
+  }
+
   async moderate(id: string, status: ReviewStatus, options: { verified?: boolean; note?: string }): Promise<void> {
     if (!Types.ObjectId.isValid(id)) throw notFound('Review not found');
     const update: Record<string, unknown> = { status };
