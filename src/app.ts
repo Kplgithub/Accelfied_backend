@@ -84,6 +84,8 @@ import { cardInsightsRoutes } from './modules/card-insights/card-insights.routes
 import { relatedPostsRoutes } from './modules/related-posts/related-posts.routes.js';
 import { RelatedPostsService } from './modules/related-posts/related-posts.service.js';
 import { CardInsightsService } from './modules/card-insights/card-insights.service.js';
+import { HomeCategoriesService } from './modules/home-categories/home-categories.service.js';
+import { homeCategoriesRoutes } from './modules/home-categories/home-categories.routes.js';
 import { HomeShowcaseService } from './modules/home-showcase/home-showcase.service.js';
 import { CompanySearchService } from './modules/company-search/company-search.service.js';
 import { projectMatchRoutes } from './modules/project-match/project-match.routes.js';
@@ -144,6 +146,7 @@ export interface Services {
   companySearch: CompanySearchService;
   projectMatch: ProjectMatchService;
   homeShowcase: HomeShowcaseService;
+  homeCategories: HomeCategoriesService;
   vendorTools: VendorToolsService;
   briefAccess: BriefAccessService;
   checkoutReminders: CheckoutReminderService;
@@ -262,6 +265,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, journey, invites, seoStates, awards, sponsorships, testOtp,
     companyDetails, briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, projectMatch, vendorTools, homeShowcase,
+    homeCategories: new HomeCategoriesService(cache, categories, homeShowcase),
     briefAccess, checkoutReminders, paymentActivity, cardInsights: new CardInsightsService(cache), relatedPosts: new RelatedPostsService(cache),
   };
 }
@@ -386,6 +390,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(cardInsightsRoutes, { insights: services.cardInsights });
       await v1.register(relatedPostsRoutes, { related: services.relatedPosts });
       await v1.register(homeShowcaseRoutes, { showcase: services.homeShowcase });
+      await v1.register(homeCategoriesRoutes, { categories: services.homeCategories });
       await v1.register(reviewRoutes, { reviews: services.reviews, reports: services.reports, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(checkoutReminderRoutes, { reminders: services.checkoutReminders });
       await v1.register(paymentActivityRoutes, { activity: services.paymentActivity, auth: services.auth });
