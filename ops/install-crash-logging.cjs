@@ -49,11 +49,20 @@ for (const name of Object.keys(LIMITS)) {
   const e = p.pm2_env;
   const nodeArgs = [].concat(e.node_args || []).filter((a) => !/crash-log\.cjs|^--require$/.test(a));
   const args = ['start', e.pm_exec_path, '--name', name, '--cwd', e.pm_cwd, '--time', '--max-memory-restart', `${LIMITS[name]}M`,
-    '--node-args', [...nodeArgs, `--require ${preload}`].join(' ')];
-  if (e.args && e.args.length) args.push('--', ...[].concat(e.args));
+    `--node-args=${[...nodeArgs, '--require', preload].join(' ')}`]; // one token: pm2 mis-splits it otherwise
+  const appArgs = e.args && e.args.length ? ['--', ...[].concat(e.args)] : [];
+  args.push(...appArgs);
   console.log(`  ${name}: restarting with the same command plus crash logging (a few seconds of downtime)`);
   run(['delete', name]);
-  run(args, { env: { ...process.env, CRASH_LOG_APP: name.replace('accelfied-', '') } });
+  try {
+    run(args, { env: { ...process.env, CRASH_LOG_APP: name.replace('accelfied-', '') } });
+  } catch (err) {
+    // Never leave an app down: start it again exactly as before, without crash logging.
+    console.log(`  ${name}: new start failed, putting the old command back`);
+    const old = ['start', e.pm_exec_path, '--name', name, '--cwd', e.pm_cwd];
+    if (nodeArgs.length) old.push(`--node-args=${nodeArgs.join(' ')}`);
+    run([...old, ...appArgs]);
+  }
 }
 
 console.log('3. Watchdog');
