@@ -70,6 +70,7 @@ export const NAV: Array<{ title: string; items: NavItem[] }> = [
       { href: '/reports', label: 'Reports', icon: 'reports', permission: 'reports' },
       { href: '/team', label: 'Team', icon: 'team', permission: 'team' },
       { href: '/activity', label: 'Activity log', icon: 'activity', permission: 'activity' },
+      { href: '/server-logs', label: 'Server logs', icon: 'activity', permission: 'team' },
     ],
   },
 ];
