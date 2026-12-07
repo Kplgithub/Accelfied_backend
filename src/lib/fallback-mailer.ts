@@ -23,10 +23,20 @@ export function isQuotaError(error: unknown): boolean {
   return /daily (sending )?(limit|quota)|sending (limit|quota)|(limit|quota)[^.]{0,30}(reached|exceeded|exhausted)|(reached|exceeded)[^.]{0,30}(limit|quota)|quota|rate.?limit|too many (emails|messages|requests)/i.test(text);
 }
 
+/** True when the provider refused this one recipient (bad or unknown address), so another provider would refuse too. */
+export function isRecipientError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { responseCode, message } = error as { responseCode?: unknown; message?: unknown };
+  if (typeof responseCode === 'number' && [550, 551, 553].includes(responseCode)) return true;
+  return typeof message === 'string' && /no such user|mailbox (unavailable|not found)|invalid (recipient|address)|user unknown|recipient (address )?rejected/i.test(message);
+}
+
 /**
  * Sends through the main provider and moves to the backup provider when the main one
  * says its daily limit is used up. The email that hit the limit is sent again through
- * the backup straight away, so nothing is lost. For the rest of that Indian day every
+ * the backup straight away, so nothing is lost. Any other failure of the main provider
+ * (down, login refused, timeout) also sends that one email through the backup, unless it
+ * is bulk mail or the address itself was refused. For the rest of that Indian day every
  * email goes to the backup; the next day the main provider is tried first again.
  */
 export class FallbackMailer implements Mailer {
@@ -53,7 +63,13 @@ export class FallbackMailer implements Mailer {
     try {
       await this.main.send(message);
     } catch (error) {
-      if (!isQuotaError(error)) throw error;
+      if (!isQuotaError(error)) {
+        // Sign-up codes and other account mail must arrive even when the main provider has a problem.
+        if (message.priority === 'bulk' || isRecipientError(error)) throw error;
+        this.log(`Main email provider failed (${error instanceof Error ? error.message : String(error)}): sending this email through the backup provider.`);
+        await this.backup.send(message);
+        return;
+      }
       this.backupDay = istDay(this.now());
       this.log('Main email provider limit reached: sending through the backup provider for the rest of today (IST).');
       await this.backup.send(message);

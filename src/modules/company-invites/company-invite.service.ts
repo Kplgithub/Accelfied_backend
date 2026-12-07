@@ -325,6 +325,7 @@ export class CompanyInviteService {
             setupDays: SETUP_LINK_DAYS,
           }),
           ...(replyTo ? { replyTo } : {}),
+          priority: 'bulk' as const,
         });
       } catch (error) {
         // Try again on a later run.
