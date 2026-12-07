@@ -1,7 +1,7 @@
 import net from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { FallbackMailer, isQuotaError, istDay } from '../src/lib/fallback-mailer.js';
-import { SmtpMailer, type MailMessage, type Mailer } from '../src/lib/mailer.js';
+import { FallbackMailer, isQuotaError, isRecipientError, istDay } from '../src/lib/fallback-mailer.js';
+import { MailQueue, SmtpMailer, type MailMessage, type Mailer } from '../src/lib/mailer.js';
 
 const msg: MailMessage = { to: 'a@example.org', subject: 'Hi', text: 'Hello' };
 
@@ -58,6 +58,30 @@ describe('FallbackMailer', () => {
     await mailer.send(msg);
     expect(main.sent).toHaveLength(2);
     expect(mailer.usingBackup).toBe(false);
+  });
+
+  it('sends an account email through the backup when the main provider fails for another reason, without switching for the day', async () => {
+    const main = recorder(() => new Error('connect ETIMEDOUT'));
+    const backup = recorder();
+    const mailer = new FallbackMailer(main, backup);
+    await mailer.send(msg);
+    expect(backup.sent).toHaveLength(1);
+    expect(mailer.usingBackup).toBe(false);
+  });
+
+  it('does not spend backup capacity on bulk mail when the main provider fails for another reason', async () => {
+    const backup = recorder();
+    const mailer = new FallbackMailer(recorder(() => new Error('connect ETIMEDOUT')), backup);
+    await expect(mailer.send({ ...msg, priority: 'bulk' })).rejects.toThrow('ETIMEDOUT');
+    expect(backup.sent).toHaveLength(0);
+  });
+
+  it('does not switch when the address itself was refused', async () => {
+    const backup = recorder();
+    const mailer = new FallbackMailer(recorder(() => Object.assign(new Error('550 no such user'), { responseCode: 550 })), backup);
+    await expect(mailer.send(msg)).rejects.toThrow('no such user');
+    expect(backup.sent).toHaveLength(0);
+    expect(isRecipientError(new Error('fine'))).toBe(false);
   });
 
   it('does not switch for other errors', async () => {
@@ -136,5 +160,27 @@ describe('FallbackMailer over real SMTP', () => {
     expect(backup.mails[0]).toContain('contact@accelfied.com');
     limited.close();
     backup.close();
+  });
+});
+
+describe('MailQueue priority', () => {
+  it('sends account emails before a backlog of bulk mail', async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow: Mailer = {
+      async send(message) {
+        await gate;
+        order.push(message.subject);
+      },
+    };
+    const queue = new MailQueue(slow, () => undefined, 2, 1);
+    for (let i = 0; i < 6; i += 1) await queue.send({ ...msg, subject: `bulk${i}`, priority: 'bulk' });
+    await queue.send({ ...msg, subject: 'otp' });
+    release();
+    await queue.drain();
+    expect(order).toHaveLength(7);
+    // With 2 slots bulk may only hold 1, so the code goes out in the first wave.
+    expect(order.indexOf('otp')).toBeLessThanOrEqual(1);
   });
 });
