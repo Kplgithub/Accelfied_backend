@@ -75,6 +75,8 @@ import { sponsoredRoutes, sponsorshipRoutes } from './modules/sponsorships/spons
 import { SponsorshipService } from './modules/sponsorships/sponsorship.service.js';
 import { companyDetailsRoutes, publicCompanyDetailsRoutes } from './modules/company-details/company-details.routes.js';
 import { CompanyDetailsService } from './modules/company-details/company-details.service.js';
+import { portfolioEditRoutes } from './modules/portfolio-edit/portfolio-edit.routes.js';
+import { PortfolioEditService } from './modules/portfolio-edit/portfolio-edit.service.js';
 import { projectBriefRoutes } from './modules/project-briefs/project-brief.routes.js';
 import { ProjectBriefService } from './modules/project-briefs/project-brief.service.js';
 import { reviewDraftRoutes } from './modules/review-drafts/review-draft.routes.js';
@@ -139,6 +141,7 @@ export interface Services {
   emailCodes: EmailCodeService;
   autofill: WebsiteAutofillService;
   companyDetails: CompanyDetailsService;
+  portfolioEdit: PortfolioEditService;
   briefs: ProjectBriefService;
   companyImports: CompanyImportService;
   companyInvites: CompanyInviteService;
@@ -264,7 +267,7 @@ export function createServices(cache: Cache, options: ServiceOptions = {}): Serv
     companyPosts,
     cache, auth, oauth, claims, billing, categories, companies, reviews, leads, blog, blogStats, blogImages, team, reports, site, seo,
     notify, messages, shortlist, uploads, companyStats, journey, invites, seoStates, awards, sponsorships, testOtp,
-    companyDetails, briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, projectMatch, vendorTools, homeShowcase,
+    companyDetails, portfolioEdit: new PortfolioEditService(cache, categories, website), briefs, companyImports, companyInvites, inviteReplies, emailCodes, autofill, companySearch, projectMatch, vendorTools, homeShowcase,
     homeCategories: new HomeCategoriesService(cache, categories, homeShowcase),
     briefAccess, checkoutReminders, paymentActivity, cardInsights: new CardInsightsService(cache), relatedPosts: new RelatedPostsService(cache),
   };
@@ -419,6 +422,7 @@ export async function buildApp(env: Env, services: Services, options: BuildOptio
       await v1.register(sponsorshipRoutes, { sponsorships: services.sponsorships, auth: services.auth });
       await v1.register(publicCompanyDetailsRoutes, { details: services.companyDetails });
       await v1.register(companyDetailsRoutes, { details: services.companyDetails, companies: services.companies, auth: services.auth });
+      await v1.register(portfolioEditRoutes, { portfolioEdit: services.portfolioEdit, companies: services.companies, auth: services.auth });
       await v1.register(projectBriefRoutes, { briefs: services.briefs, auth: services.auth, ipSalt: env.IP_HASH_SALT });
       await v1.register(reviewDraftRoutes, { auth: services.auth });
       await v1.register(publicVendorToolsRoutes, { tools: services.vendorTools });
