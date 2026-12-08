@@ -45,6 +45,16 @@ export interface MainCap {
   used(day: string): Promise<number>;
   /** Counts one email sent through the main provider. */
   record(day: string): Promise<void>;
+  /**
+   * When set, account mail (sign-up codes, resets, receipts) goes to the backup provider first,
+   * until `limit` emails were sent through it that day, so those emails never share a daily quota
+   * with invites. Past the limit, or if the backup fails, the main provider is used.
+   */
+  backupFirst?: {
+    limit: number;
+    used(day: string): Promise<number>;
+    record(day: string): Promise<void>;
+  };
 }
 
 /**
@@ -75,12 +85,27 @@ export class FallbackMailer implements Mailer {
     return this.backupDay === istDay(this.now());
   }
 
+  /** Sends through the backup provider and counts it against the backup's own daily quota. */
+  private async sendBackup(message: MailMessage, day: string): Promise<void> {
+    await this.backup.send(message);
+    await this.cap?.backupFirst?.record(day).catch(() => undefined);
+  }
+
   async send(message: MailMessage): Promise<void> {
-    if (this.usingBackup) return this.backup.send(message);
     const day = istDay(this.now());
+    const first = this.cap?.backupFirst;
+    if (first && message.priority !== 'bulk' && (await first.used(day).catch(() => first.limit)) < first.limit) {
+      try {
+        return await this.sendBackup(message, day);
+      } catch (error) {
+        if (isRecipientError(error)) throw error;
+        this.log(`Backup email provider failed (${error instanceof Error ? error.message : String(error)}): trying the main provider.`);
+      }
+    }
+    if (this.usingBackup) return this.sendBackup(message, day);
     if (this.cap) {
       const used = await this.cap.used(day).catch(() => 0);
-      if (used >= (message.priority === 'bulk' ? this.cap.bulkLimit : this.cap.limit)) return this.backup.send(message);
+      if (used >= (message.priority === 'bulk' ? this.cap.bulkLimit : this.cap.limit)) return this.sendBackup(message, day);
     }
     try {
       await this.main.send(message);
@@ -90,12 +115,12 @@ export class FallbackMailer implements Mailer {
         // Sign-up codes and other account mail must arrive even when the main provider has a problem.
         if (message.priority === 'bulk' || isRecipientError(error)) throw error;
         this.log(`Main email provider failed (${error instanceof Error ? error.message : String(error)}): sending this email through the backup provider.`);
-        await this.backup.send(message);
+        await this.sendBackup(message, day);
         return;
       }
       this.backupDay = istDay(this.now());
       this.log('Main email provider limit reached: sending through the backup provider for the rest of today (IST).');
-      await this.backup.send(message);
+      await this.sendBackup(message, day);
     }
   }
 }

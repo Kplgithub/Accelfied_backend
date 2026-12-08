@@ -28,6 +28,7 @@ const smtp: Mailer | null =
     ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.MAIL_FROM })
     : null;
 const mainSent = new Map<string, number>();
+const backupSent = new Map<string, number>();
 // Backup provider: Mailjet over SMTP, used only after the main provider's daily limit is reached.
 const backup: Mailer | null =
   smtp && env.MAILJET_API_KEY && env.MAILJET_API_SECRET
@@ -45,6 +46,16 @@ const driver: Mailer = smtp
           mainSent.clear();
           mainSent.set(day, next);
           await cache.incr(`mail:main:${day}`, 2 * 24 * 3600);
+        },
+        backupFirst: {
+          limit: env.MAIL_BACKUP_ACCOUNT_LIMIT,
+          used: async (day) => Math.max((await cache.get<number>(`mail:backup:${day}`)) ?? 0, backupSent.get(day) ?? 0),
+          record: async (day) => {
+            const next = (backupSent.get(day) ?? 0) + 1;
+            backupSent.clear();
+            backupSent.set(day, next);
+            await cache.incr(`mail:backup:${day}`, 2 * 24 * 3600);
+          },
         },
       })
     : smtp
