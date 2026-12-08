@@ -67,6 +67,13 @@ const envSchema = z.object({
    */
   MAILJET_API_KEY: z.string().default(''),
   MAILJET_API_SECRET: z.string().default(''),
+  /**
+   * Emails a day the main provider is trusted with (Brevo free plan: 300). Past this, account
+   * mail goes through the backup provider. Bulk mail (invites) stops MAIL_BULK_RESERVE earlier
+   * so sign-up codes always have room. Raise it after upgrading the main plan.
+   */
+  MAIL_MAIN_DAILY_LIMIT: z.coerce.number().int().positive().default(290),
+  MAIL_BULK_RESERVE: z.coerce.number().int().nonnegative().default(60),
   /** Sender, for example: Accelfied <no-reply@accelfied.com> */
   MAIL_FROM: z.string().default('Accelfied <no-reply@accelfied.com>'),
   /** Our inbox for contact form messages. Empty turns those emails off (they are still saved). */
