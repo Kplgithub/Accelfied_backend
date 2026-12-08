@@ -163,6 +163,29 @@ describe('FallbackMailer over real SMTP', () => {
   });
 });
 
+describe('FallbackMailer own daily count', () => {
+  it('moves mail to the backup before the main provider silently blocks it, keeping room for account mail', async () => {
+    let used = 0;
+    const main = recorder();
+    const backup = recorder();
+    const mailer = new FallbackMailer(main, backup, undefined, () => new Date('2026-12-08T10:00:00Z'), {
+      limit: 5,
+      bulkLimit: 3,
+      used: async () => used,
+      record: async () => void (used += 1),
+    });
+    for (let i = 0; i < 4; i += 1) await mailer.send({ ...msg, priority: 'bulk' });
+    expect(main.sent).toHaveLength(3); // bulk stops at 3, the 4th goes to the backup
+    expect(backup.sent).toHaveLength(1);
+    await mailer.send(msg); // account mail still has room on the main provider
+    await mailer.send(msg);
+    expect(main.sent).toHaveLength(5);
+    await mailer.send(msg); // 6th: main is at its cap
+    expect(main.sent).toHaveLength(5);
+    expect(backup.sent).toHaveLength(2);
+  });
+});
+
 describe('MailQueue priority', () => {
   it('sends account emails before a backlog of bulk mail', async () => {
     const order: string[] = [];

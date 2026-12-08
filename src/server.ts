@@ -27,6 +27,7 @@ const smtp: Mailer | null =
   env.MAIL_DRIVER === 'smtp'
     ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.MAIL_FROM })
     : null;
+const mainSent = new Map<string, number>();
 // Backup provider: Mailjet over SMTP, used only after the main provider's daily limit is reached.
 const backup: Mailer | null =
   smtp && env.MAILJET_API_KEY && env.MAILJET_API_SECRET
@@ -34,7 +35,18 @@ const backup: Mailer | null =
     : null;
 const driver: Mailer = smtp
   ? backup
-    ? new FallbackMailer(smtp, backup, (message) => logError(message, undefined))
+    ? new FallbackMailer(smtp, backup, (message) => logError(message, undefined), () => new Date(), {
+        limit: env.MAIL_MAIN_DAILY_LIMIT,
+        bulkLimit: Math.max(0, env.MAIL_MAIN_DAILY_LIMIT - env.MAIL_BULK_RESERVE),
+        // Redis keeps the count across restarts; the in-process count covers a missing Redis.
+        used: async (day) => Math.max((await cache.get<number>(`mail:main:${day}`)) ?? 0, mainSent.get(day) ?? 0),
+        record: async (day) => {
+          const next = (mainSent.get(day) ?? 0) + 1;
+          mainSent.clear();
+          mainSent.set(day, next);
+          await cache.incr(`mail:main:${day}`, 2 * 24 * 3600);
+        },
+      })
     : smtp
   : new LogMailer((message) => logMail(message));
 const mailer = new MailQueue(driver, (message, error) => logError(message, error));

@@ -32,6 +32,22 @@ export function isRecipientError(error: unknown): boolean {
 }
 
 /**
+ * Our own count of emails sent through the main provider each Indian day. Brevo does not
+ * always refuse mail over its daily limit: it can accept it and then mark it "Blocked", so
+ * no error ever reaches us. Counting ourselves moves mail to the backup before that happens.
+ * Account mail may use the main provider up to `limit`; bulk mail (invites) stops at
+ * `bulkLimit`, which keeps the last part of the main provider's day for sign-up codes.
+ */
+export interface MainCap {
+  limit: number;
+  bulkLimit: number;
+  /** Emails sent through the main provider on this Indian day so far. */
+  used(day: string): Promise<number>;
+  /** Counts one email sent through the main provider. */
+  record(day: string): Promise<void>;
+}
+
+/**
  * Sends through the main provider and moves to the backup provider when the main one
  * says its daily limit is used up. The email that hit the limit is sent again through
  * the backup straight away, so nothing is lost. Any other failure of the main provider
@@ -47,6 +63,7 @@ export class FallbackMailer implements Mailer {
     private readonly backup: Mailer,
     private readonly log: (message: string) => void = () => undefined,
     private readonly now: () => Date = () => new Date(),
+    private readonly cap?: MainCap,
   ) {}
 
   get delivers(): boolean {
@@ -60,8 +77,14 @@ export class FallbackMailer implements Mailer {
 
   async send(message: MailMessage): Promise<void> {
     if (this.usingBackup) return this.backup.send(message);
+    const day = istDay(this.now());
+    if (this.cap) {
+      const used = await this.cap.used(day).catch(() => 0);
+      if (used >= (message.priority === 'bulk' ? this.cap.bulkLimit : this.cap.limit)) return this.backup.send(message);
+    }
     try {
       await this.main.send(message);
+      await this.cap?.record(day).catch(() => undefined);
     } catch (error) {
       if (!isQuotaError(error)) {
         // Sign-up codes and other account mail must arrive even when the main provider has a problem.
