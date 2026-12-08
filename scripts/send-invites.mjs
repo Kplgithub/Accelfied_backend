@@ -16,7 +16,7 @@
  * INVITE_DAILY_BUDGET, counting the emails already planned for those days. The default is
  * 420 when the Mailjet keys are in the server .env (500 a day in all) and 250 without them
  * (Brevo alone), which leaves about 80 / 50 emails for sign-in codes and other site mail.
- * INVITE_LIMIT caps new invites per run (default 300).
+ * INVITE_LIMIT caps new invites per run (default 20).
  * INVITE_FOLLOW_UPS=false sends the first email only.
  * INVITE_PREPARE_PROFILES=false sends plain invites. By default the server publishes a
  * profile and makes a password-less account for each company and the email carries a
@@ -35,7 +35,7 @@ const api = process.env.INVITE_API_URL || `http://127.0.0.1:${port}/v1`;
 const headers = { 'content-type': 'application/json', 'x-admin-key': key, 'x-admin-actor': 'daily-invites' };
 /** True when the server can send through Mailjet after Brevo's daily limit (same rule as src/server.ts). */
 const mailjet = Boolean(process.env.MAILJET_API_KEY && process.env.MAILJET_API_SECRET);
-const limit = positive(process.env.INVITE_LIMIT, 300);
+const limit = positive(process.env.INVITE_LIMIT, 20);
 const budget = positive(process.env.INVITE_DAILY_BUDGET, mailjet ? 420 : 250);
 const followUps = process.env.INVITE_FOLLOW_UPS !== 'false';
 const prepareProfiles = process.env.INVITE_PREPARE_PROFILES !== 'false';

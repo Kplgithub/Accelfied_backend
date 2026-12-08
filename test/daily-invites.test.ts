@@ -141,7 +141,7 @@ describe('adding the daily invites on the server (send-invites.mjs against the r
     const next = await send(csv, { INVITE_FOLLOW_UPS: 'false' });
     expect(next).toContain('SKIP first.example (invited before)');
     // Queued first emails count towards the next 24 hours too.
-    expect(next).toContain('READY 5 NEW 1 FOLLOW_UPS_NEXT_24H 3 BUDGET 250 ALLOWED 247');
+    expect(next).toContain('READY 5 NEW 1 FOLLOW_UPS_NEXT_24H 3 BUDGET 250 ALLOWED 20');
     expect(next).toContain('CREATED 0 SKIPPED_BY_API {"Already has an Accelfied account":1}');
   });
 
