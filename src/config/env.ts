@@ -74,6 +74,8 @@ const envSchema = z.object({
    */
   MAIL_MAIN_DAILY_LIMIT: z.coerce.number().int().positive().default(290),
   MAIL_BULK_RESERVE: z.coerce.number().int().nonnegative().default(60),
+  /** Account mail (codes, resets, receipts) a day sent through the backup provider first. Mailjet free allows 200. */
+  MAIL_BACKUP_ACCOUNT_LIMIT: z.coerce.number().int().nonnegative().default(150),
   /** Sender, for example: Accelfied <no-reply@accelfied.com> */
   MAIL_FROM: z.string().default('Accelfied <no-reply@accelfied.com>'),
   /** Our inbox for contact form messages. Empty turns those emails off (they are still saved). */

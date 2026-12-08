@@ -186,6 +186,34 @@ describe('FallbackMailer own daily count', () => {
   });
 });
 
+describe('FallbackMailer account mail on the backup first', () => {
+  it('sends account mail through the backup first, invites through the main provider, and falls back both ways', async () => {
+    let backupUsed = 0;
+    const main = recorder();
+    let backupDown = false;
+    const backup = recorder(() => (backupDown ? new Error('connect ETIMEDOUT') : null));
+    const mailer = new FallbackMailer(main, backup, undefined, () => new Date('2026-12-08T10:00:00Z'), {
+      limit: 290,
+      bulkLimit: 230,
+      used: async () => 0,
+      record: async () => undefined,
+      backupFirst: { limit: 2, used: async () => backupUsed, record: async () => void (backupUsed += 1) },
+    });
+    await mailer.send(msg);
+    await mailer.send(msg);
+    expect(backup.sent).toHaveLength(2);
+    expect(main.sent).toHaveLength(0);
+    await mailer.send(msg); // backup quota for account mail used: main provider takes it
+    expect(main.sent).toHaveLength(1);
+    await mailer.send({ ...msg, priority: 'bulk' }); // invites stay on the main provider
+    expect(main.sent).toHaveLength(2);
+    backupUsed = 0;
+    backupDown = true;
+    await mailer.send(msg); // backup fails: account mail still goes out through the main provider
+    expect(main.sent).toHaveLength(3);
+  });
+});
+
 describe('MailQueue priority', () => {
   it('sends account emails before a backlog of bulk mail', async () => {
     const order: string[] = [];
