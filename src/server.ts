@@ -32,7 +32,7 @@ const backupSent = new Map<string, number>();
 // Backup provider: Mailjet over SMTP, used only after the main provider's daily limit is reached.
 const backup: Mailer | null =
   smtp && env.MAILJET_API_KEY && env.MAILJET_API_SECRET
-    ? new SmtpMailer({ host: 'in-v3.mailjet.com', port: 587, secure: false, user: env.MAILJET_API_KEY, pass: env.MAILJET_API_SECRET, from: env.MAIL_FROM })
+    ? new SmtpMailer({ host: 'in-v3.mailjet.com', port: env.MAILJET_SMTP_PORT, secure: env.MAILJET_SMTP_PORT === 465, user: env.MAILJET_API_KEY, pass: env.MAILJET_API_SECRET, from: env.MAIL_FROM })
     : null;
 const driver: Mailer = smtp
   ? backup

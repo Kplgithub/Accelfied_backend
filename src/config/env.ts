@@ -67,6 +67,8 @@ const envSchema = z.object({
    */
   MAILJET_API_KEY: z.string().default(''),
   MAILJET_API_SECRET: z.string().default(''),
+  /** The server's host blocks port 587, so Mailjet is reached on 2525 (STARTTLS) by default. 465 uses TLS from the start. */
+  MAILJET_SMTP_PORT: z.coerce.number().int().positive().default(2525),
   /**
    * Emails a day the main provider is trusted with (Brevo free plan: 300). Past this, account
    * mail goes through the backup provider. Bulk mail (invites) stops MAIL_BULK_RESERVE earlier
