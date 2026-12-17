@@ -12,7 +12,22 @@ export class Cache {
 
   static create(url: string | undefined): Cache {
     if (!url) return new Cache(null);
-    const redis = new Redis(url, { maxRetriesPerRequest: 2, connectTimeout: 5_000 });
+    // Fail fast: when Redis is down or slow, a command is rejected at once (or after 500 ms)
+    // and the caller falls back to the database, instead of waiting for connect timeouts.
+    const redis = new Redis(url, {
+      connectTimeout: 1_000,
+      commandTimeout: 500,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      retryStrategy: (times) => Math.min(times * 500, 10_000),
+    });
+    // Without a listener ioredis logs every failed connect as an unhandled error event.
+    let lastLog = 0;
+    redis.on('error', (error) => {
+      if (Date.now() - lastLog < 60_000) return;
+      lastLog = Date.now();
+      console.warn(`[cache] Redis unavailable, serving without cache: ${error.message}`);
+    });
     return new Cache(redis);
   }
 
